@@ -1,0 +1,94 @@
+مِشكاة — إسناد المصادر والتراخيص
+=================================
+
+1) النص القرآني
+---------------
+المصحف الكريم بالرسم العثماني.
+المصدر: مشروع Tanzil — https://tanzil.net
+الترخيص: Creative Commons Attribution 3.0 (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+يُسمح بنسخ النص وتوزيعه حرفيًا مع ذكر المصدر، ولا يجوز تغيير النص.
+
+2) الخطوط
+---------
+Amiri — Copyright (c) Khaled Hosny and contributors.
+الترخيص: SIL Open Font License 1.1 — assets/fonts/OFL-Amiri.txt
+
+IBM Plex Sans Arabic — Copyright (c) IBM Corp.
+الترخيص: SIL Open Font License 1.1 — assets/fonts/OFL-IBMPlex.txt
+
+3) الأيقونات
+------------
+Material Icons — Copyright (c) Google Inc.
+الترخيص: Apache License 2.0
+
+4) حساب مواقيت الصلاة
+---------------------
+خوارزمية فلكية داخلية (ميل الشمس + معادلة الزمن + زاوية الساعة).
+الزوايا: الهيئة المصرية العامة للمساحة (الفجر 19.5° / العشاء 17.5°).
+تم التحقق من النتائج مقابل Aladhan API (https://aladhan.com) — طريقة الهيئة المصرية.
+
+4ب) تسجيلات الأذان
+------------------
+أ) "Adhan From Egypt — Abdulnasser Harak"
+   المصدر: Internet Archive — https://archive.org/details/adhan-from-egypt-abdulnasser-harak
+   الترخيص: Creative Commons Public Domain Mark 1.0
+   https://creativecommons.org/publicdomain/mark/1.0/
+   الملف: android/app/src/main/res/raw/adhan_egypt_harak.mp3
+
+ب) "Adhan Fouad Adan"
+   المصدر: Internet Archive — https://archive.org/details/AdanAlfajrFouadAdan
+   الترخيص: Creative Commons Public Domain Mark 1.0
+   https://creativecommons.org/publicdomain/mark/1.0/
+   الملف: android/app/src/main/res/raw/adhan_fouad.mp3
+
+ج) "Beautiful adhan" — Adam-synagda — Wikimedia Commons
+   https://commons.wikimedia.org/wiki/File:Beautiful_adhan.ogg
+   الترخيص: Creative Commons CC0 1.0 (ملكية عامة)
+   https://creativecommons.org/publicdomain/zero/1.0/
+   الملف: android/app/src/main/res/raw/adhan_voice.ogg
+
+4ج) تسجيلات الصلاة على النبي
+---------------------------
+ثلاثة ملفات قصيرة: salawat1.mp3 · salawat2.mp3 · salawat3.mp3
+(android/app/src/main/res/raw/).
+المصدر غير موثّق داخل المستودع (الملفات منزوعة البيانات الوصفية).
+قبل أي نشر تجاري: لازم توثيق مصدرها وترخيصها أو استبدالها بتسجيلات مرخّصة.
+
+5) المساجد وحدود القرى
+----------------------
+بيانات المساجد في مصر من ثلاثة مصادر مفتوحة:
+  أ) Wikidata — https://www.wikidata.org
+     الترخيص: Creative Commons CC0 1.0 (ملكية عامة) — https://creativecommons.org/publicdomain/zero/1.0/
+     تغطية القرى والمدن (أكبر كتلة، بعد فلتر النوع P31 mosque).
+  ب) GeoNames — https://www.geonames.org
+     الترخيص: Creative Commons Attribution 4.0 (CC BY 4.0) — https://creativecommons.org/licenses/by/4.0/
+     نقاط feature class S / feature code MSQE (Mosque) من تفريغ EG.
+  ج) OpenStreetMap — © OpenStreetMap contributors — https://www.openstreetmap.org
+     الترخيص: Open Database License (ODbL 1.0) — https://opendatacommons.org/licenses/odbl/1-0/
+البيانات مضمّنة في assets/mosques_eg.json وتُستخدم أوفلاين. بيانات OSM تبقى تحت ODbL.
+
+حدود وأسماء المدن والقرى في assets/map/areas.js من:
+  COD-AB Egypt (HDX) — https://data.humdata.org/dataset/cod-ab-egy
+  المصدر الأصلي: الجهاز المركزي للتعبئة العامة والإحصاء (CAPMAS).
+  الترخيص: CC BY-IGO — Creative Commons Attribution for Intergovernmental Organisations
+  https://creativecommons.org/licenses/by-igo/4.0/
+(أسماء العرض من CAPMAS مع إصلاح التاء المربوطة وفك الأسماء الملزوقة — مفيش أي تغيير في النص الشرعي.)
+
+6) بلاطات الخريطة (أونلاين)
+---------------------------
+صور الخريطة من Esri (https://www.esri.com) — Esri, HERE, Garmin،
+مبنية جزئيًا على بيانات © OpenStreetMap contributors
+(https://www.openstreetmap.org/copyright).
+تُحمَّل فقط عند فتح شاشة الجامع مع تفعيل «الخريطة أونلاين»؛ يمكن تعطيلها
+من الإعدادات ليبقى التطبيق أوفلاين بالكامل. لا يُرسَل أي شيء غير طلب البلاطة
+(IP عادي للاتصال)، ولا يُرسَل الموقع أو أي بيانات شخصية.
+
+
+7) Leaflet 1.9.4 (خريطة الويب)
+------------------------------
+Copyright (c) 2010-2024 Volodymyr Agafonkin
+Copyright (c) 2010-2011 CloudMade
+المصدر: https://leafletjs.com
+الترخيص: BSD 2-Clause — https://github.com/Leaflet/Leaflet/blob/main/LICENSE
+يُستخدم لعرض الخريطة داخل WebView، ومحفوظ داخل التطبيق (assets/map/).
