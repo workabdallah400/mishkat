@@ -1,0 +1,326 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../data.dart';
+import '../state.dart';
+import '../theme.dart';
+import '../widgets/adhan_voice_sheet.dart';
+import '../widgets/glass.dart';
+import '../widgets/prayer_area_sheet.dart';
+import '../widgets/settings_row.dart';
+import 'root.dart';
+
+class PrayerScreen extends StatefulWidget {
+  const PrayerScreen({super.key});
+
+  @override
+  State<PrayerScreen> createState() => _PrayerScreenState();
+}
+
+class _PrayerScreenState extends State<PrayerScreen> {
+  late Timer _timer;
+  DateTime _now = appNow();
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() => _now = appNow());
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final prayers = buildTodayPrayers(_now, state.prayerArea);
+    final next = nextPrayer(prayers, _now);
+    final last = lastPrayer(prayers, _now);
+    final diff = next.at.difference(_now);
+
+    double progress = 0;
+    if (last != null) {
+      final total = next.at.difference(last.at).inSeconds;
+      final passed = _now.difference(last.at).inSeconds;
+      progress = total <= 0 ? 0 : (passed / total).clamp(0.0, 1.0);
+    }
+
+    return GlassPage(
+      title: 'مواقيت الصلاة',
+      actions: [
+        GlassIconButton(
+          icon: Icons.location_on_outlined,
+          tooltip: 'تغيير المحافظة',
+          onTap: () => showPrayerAreaSheet(context, state),
+        ),
+      ],
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            GlassPanel(
+              radius: 30,
+              blur: 28,
+              opacity: 0.10,
+              sheen: true,
+              padding: const EdgeInsets.all(20),
+              child: Row(
+                children: [
+                  ProgressRing(
+                    size: 104,
+                    stroke: 7,
+                    value: progress,
+                    center: Icon(
+                      Icons.mosque_rounded,
+                      size: 26,
+                      color: AppColors.goldLight,
+                    ),
+                  ),
+                  const SizedBox(width: 18),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('القادمة · ${next.name}', style: AppText.label),
+                        const SizedBox(height: 6),
+                        Text(
+                          countdownLabel(diff),
+                          style: AppText.display.copyWith(
+                            fontSize: 32,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${timeLabel(next.at)} · ${state.prayerArea.name}',
+                          style: AppText.bodySoft.copyWith(fontSize: 13),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            SectionTitle(title: 'اليوم'),
+            GlassPanel(
+              radius: 26,
+              blur: 22,
+              opacity: 0.06,
+              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+              child: Column(
+                children: [
+                  for (var i = 0; i < prayers.length; i++) ...[
+                    if (i > 0)
+                      Divider(
+                        height: 1,
+                        color: Colors.white.withValues(alpha: 0.05),
+                      ),
+                    _TimeRow(
+                      prayer: prayers[i],
+                      isNext: prayers[i].name == next.name,
+                      done: state.completedPrayers.contains(prayers[i].name),
+                      onTap: prayers[i].isPrayer
+                          ? () => state.togglePrayer(prayers[i].name)
+                          : null,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            GlassPanel(
+              radius: 18,
+              blur: 16,
+              opacity: 0.045,
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.location_on_outlined,
+                    size: 16,
+                    color: AppColors.goldLight,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'المواقيت حسب ${state.prayerArea.name}'
+                      '${state.prayerAreaIsManual ? '' : ' (الأقرب لموقعك)'}',
+                      style: AppText.label.copyWith(fontSize: 11),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => state.setPrayerArea('القاهرة'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.goldLight,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      minimumSize: const Size(0, 34),
+                    ),
+                    child: Text(
+                      'إعادة ضبط على القاهرة',
+                      style: AppText.label.copyWith(
+                        fontSize: 10,
+                        color: AppColors.goldLight,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
+            SectionTitle(title: 'الأذان والتنبيه'),
+            GlassPanel(
+              radius: 24,
+              blur: 20,
+              opacity: 0.055,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Column(
+                children: [
+                  GlassSwitchRow(
+                    title: 'الأذان',
+                    subtitle: 'صوت الأذان في وقت كل صلاة',
+                    icon: Icons.volume_up_rounded,
+                    value: state.azanEnabled,
+                    onChanged: (v) {
+                      state.toggleAzan(v);
+                      showGlassToast(
+                        context,
+                        v ? 'الأذان اتفعّل.' : 'الأذان اتقفل.',
+                      );
+                    },
+                  ),
+                  Divider(
+                    height: 1,
+                    color: Colors.white.withValues(alpha: 0.05),
+                  ),
+                  GlassSwitchRow(
+                    title: 'تنبيه قبل الصلاة',
+                    subtitle: 'إشعار هادي قبل الأذان بـ ١٠ دقايق',
+                    icon: Icons.notifications_active_outlined,
+                    value: state.preAlert,
+                    onChanged: state.togglePreAlert,
+                  ),
+                  Divider(
+                    height: 1,
+                    color: Colors.white.withValues(alpha: 0.05),
+                  ),
+                  GlassSettingRow(
+                    title: 'صوت الأذان',
+                    subtitle: 'أصوات مصرية وعربية — اسمع واختار',
+                    icon: Icons.graphic_eq_rounded,
+                    onTap: () => showAdhanVoiceSheet(context),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 14,
+                  color: AppColors.textMuted,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'المواقيت محسوبة محليًا على جهازك — بدون إنترنت. راجعها مع مسجدك لو حسّيت بفرق.',
+                    style: AppText.label.copyWith(
+                      fontSize: 10.5,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TimeRow extends StatelessWidget {
+  final PrayerTime prayer;
+  final bool isNext;
+  final bool done;
+  final VoidCallback? onTap;
+
+  const _TimeRow({
+    required this.prayer,
+    required this.isNext,
+    required this.done,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          color: isNext
+              ? AppColors.gold.withValues(alpha: 0.07)
+              : Colors.transparent,
+        ),
+        child: Row(
+          children: [
+            if (isNext)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Container(
+                  width: 6,
+                  height: 6,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.gold,
+                  ),
+                ),
+              ),
+            Text(
+              prayer.name,
+              style: AppText.body.copyWith(
+                fontSize: 15,
+                fontWeight: isNext ? FontWeight.w600 : FontWeight.w400,
+                color: done ? AppColors.textMuted : AppColors.textPrimary,
+              ),
+            ),
+            if (!prayer.isPrayer) ...[
+              const SizedBox(width: 6),
+              Text('·', style: AppText.label),
+            ],
+            const Spacer(),
+            if (done)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Icon(
+                  Icons.check_circle_rounded,
+                  size: 17,
+                  color: AppColors.gold,
+                ),
+              ),
+            Text(
+              timeLabel(prayer.at),
+              style: AppText.body.copyWith(
+                fontSize: 14,
+                color: isNext ? AppColors.goldLight : AppColors.textSecondary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

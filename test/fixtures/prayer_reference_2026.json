@@ -1,0 +1,288 @@
+{
+ "source": "Aladhan API v1 (https://api.aladhan.com) — method=5, Egyptian General Authority of Survey",
+ "timezone": "Africa/Cairo",
+ "fetched": "2026-12-06",
+ "note": "قيم مرجعية محفوظة — الاختبار بيقارن حساب التطبيق بيها من غير شبكة.",
+ "days": [
+  {
+   "date": "15-01-2026",
+   "city": "cairo",
+   "lat": 30.0444,
+   "lon": 31.2357,
+   "timings": {
+    "fajr": "05:21",
+    "sunrise": "06:52",
+    "dhuhr": "12:04",
+    "asr": "14:57",
+    "maghrib": "17:17",
+    "isha": "18:39"
+   }
+  },
+  {
+   "date": "15-01-2026",
+   "city": "aswan",
+   "lat": 24.0889,
+   "lon": 32.8998,
+   "timings": {
+    "fajr": "05:07",
+    "sunrise": "06:34",
+    "dhuhr": "11:58",
+    "asr": "15:01",
+    "maghrib": "17:22",
+    "isha": "18:40"
+   }
+  },
+  {
+   "date": "15-02-2026",
+   "city": "cairo",
+   "lat": 30.0444,
+   "lon": 31.2357,
+   "timings": {
+    "fajr": "05:08",
+    "sunrise": "06:35",
+    "dhuhr": "12:09",
+    "asr": "15:19",
+    "maghrib": "17:44",
+    "isha": "19:02"
+   }
+  },
+  {
+   "date": "15-02-2026",
+   "city": "aswan",
+   "lat": 24.0889,
+   "lon": 32.8998,
+   "timings": {
+    "fajr": "04:59",
+    "sunrise": "06:22",
+    "dhuhr": "12:02",
+    "asr": "15:17",
+    "maghrib": "17:43",
+    "isha": "18:58"
+   }
+  },
+  {
+   "date": "21-03-2026",
+   "city": "cairo",
+   "lat": 30.0444,
+   "lon": 31.2357,
+   "timings": {
+    "fajr": "04:31",
+    "sunrise": "05:58",
+    "dhuhr": "12:02",
+    "asr": "15:29",
+    "maghrib": "18:07",
+    "isha": "19:25"
+   }
+  },
+  {
+   "date": "21-03-2026",
+   "city": "aswan",
+   "lat": 24.0889,
+   "lon": 32.8998,
+   "timings": {
+    "fajr": "04:30",
+    "sunrise": "05:52",
+    "dhuhr": "11:56",
+    "asr": "15:21",
+    "maghrib": "18:00",
+    "isha": "19:13"
+   }
+  },
+  {
+   "date": "15-04-2026",
+   "city": "cairo",
+   "lat": 30.0444,
+   "lon": 31.2357,
+   "timings": {
+    "fajr": "03:58",
+    "sunrise": "05:28",
+    "dhuhr": "11:55",
+    "asr": "15:30",
+    "maghrib": "18:22",
+    "isha": "19:43"
+   }
+  },
+  {
+   "date": "15-04-2026",
+   "city": "aswan",
+   "lat": 24.0889,
+   "lon": 32.8998,
+   "timings": {
+    "fajr": "04:02",
+    "sunrise": "05:27",
+    "dhuhr": "11:48",
+    "asr": "15:16",
+    "maghrib": "18:10",
+    "isha": "19:26"
+   }
+  },
+  {
+   "date": "21-06-2026",
+   "city": "cairo",
+   "lat": 30.0444,
+   "lon": 31.2357,
+   "timings": {
+    "fajr": "04:08",
+    "sunrise": "05:54",
+    "dhuhr": "12:57",
+    "asr": "16:32",
+    "maghrib": "19:59",
+    "isha": "21:33"
+   }
+  },
+  {
+   "date": "21-06-2026",
+   "city": "aswan",
+   "lat": 24.0889,
+   "lon": 32.8998,
+   "timings": {
+    "fajr": "04:25",
+    "sunrise": "06:01",
+    "dhuhr": "12:50",
+    "asr": "16:09",
+    "maghrib": "19:39",
+    "isha": "21:05"
+   }
+  },
+  {
+   "date": "15-07-2026",
+   "city": "cairo",
+   "lat": 30.0444,
+   "lon": 31.2357,
+   "timings": {
+    "fajr": "04:21",
+    "sunrise": "06:04",
+    "dhuhr": "13:01",
+    "asr": "16:38",
+    "maghrib": "19:58",
+    "isha": "21:29"
+   }
+  },
+  {
+   "date": "15-07-2026",
+   "city": "aswan",
+   "lat": 24.0889,
+   "lon": 32.8998,
+   "timings": {
+    "fajr": "04:36",
+    "sunrise": "06:10",
+    "dhuhr": "12:54",
+    "asr": "16:16",
+    "maghrib": "19:39",
+    "isha": "21:02"
+   }
+  },
+  {
+   "date": "23-09-2026",
+   "city": "cairo",
+   "lat": 30.0444,
+   "lon": 31.2357,
+   "timings": {
+    "fajr": "05:17",
+    "sunrise": "06:44",
+    "dhuhr": "12:47",
+    "asr": "16:15",
+    "maghrib": "18:51",
+    "isha": "20:08"
+   }
+  },
+  {
+   "date": "23-09-2026",
+   "city": "aswan",
+   "lat": 24.0889,
+   "lon": 32.8998,
+   "timings": {
+    "fajr": "05:15",
+    "sunrise": "06:37",
+    "dhuhr": "12:41",
+    "asr": "16:07",
+    "maghrib": "18:44",
+    "isha": "19:57"
+   }
+  },
+  {
+   "date": "15-10-2026",
+   "city": "cairo",
+   "lat": 30.0444,
+   "lon": 31.2357,
+   "timings": {
+    "fajr": "05:30",
+    "sunrise": "06:57",
+    "dhuhr": "12:41",
+    "asr": "15:58",
+    "maghrib": "18:24",
+    "isha": "19:42"
+   }
+  },
+  {
+   "date": "15-10-2026",
+   "city": "aswan",
+   "lat": 24.0889,
+   "lon": 32.8998,
+   "timings": {
+    "fajr": "05:24",
+    "sunrise": "06:46",
+    "dhuhr": "12:34",
+    "asr": "15:54",
+    "maghrib": "18:22",
+    "isha": "19:36"
+   }
+  },
+  {
+   "date": "15-11-2026",
+   "city": "cairo",
+   "lat": 30.0444,
+   "lon": 31.2357,
+   "timings": {
+    "fajr": "04:50",
+    "sunrise": "06:20",
+    "dhuhr": "11:40",
+    "asr": "14:39",
+    "maghrib": "16:59",
+    "isha": "18:19"
+   }
+  },
+  {
+   "date": "15-11-2026",
+   "city": "aswan",
+   "lat": 24.0889,
+   "lon": 32.8998,
+   "timings": {
+    "fajr": "04:38",
+    "sunrise": "06:03",
+    "dhuhr": "11:33",
+    "asr": "14:41",
+    "maghrib": "17:02",
+    "isha": "18:18"
+   }
+  },
+  {
+   "date": "21-12-2026",
+   "city": "cairo",
+   "lat": 30.0444,
+   "lon": 31.2357,
+   "timings": {
+    "fajr": "05:14",
+    "sunrise": "06:47",
+    "dhuhr": "11:53",
+    "asr": "14:41",
+    "maghrib": "16:59",
+    "isha": "18:23"
+   }
+  },
+  {
+   "date": "21-12-2026",
+   "city": "aswan",
+   "lat": 24.0889,
+   "lon": 32.8998,
+   "timings": {
+    "fajr": "04:59",
+    "sunrise": "06:27",
+    "dhuhr": "11:46",
+    "asr": "14:46",
+    "maghrib": "17:06",
+    "isha": "18:25"
+   }
+  }
+ ]
+}
