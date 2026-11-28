@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>خريطة المساجد</title>
+  <link rel="stylesheet" href="leaflet.css" />
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; background: #0A1420; overflow: hidden; }
+    #map { position: absolute; inset: 0; background: #0A1420; touch-action: none; -webkit-user-select: none; user-select: none; }
+    .leaflet-container { background: #0A1420; font-family: system-ui, sans-serif; }
+    .leaflet-tile { filter: saturate(0.92) contrast(1.03); }
+    /* علامة المسجد على الخريطة بدل النقطة الصفراء. */
+    .mosque-icon {
+      color: #E8B45A;
+      filter: drop-shadow(0 1px 2px rgba(5, 8, 15, 0.9));
+      transition: transform .12s ease;
+    }
+    .mosque-icon svg { width: 100%; height: 100%; display: block; }
+    .mosque-icon.sel {
+      color: #F6D79B;
+      filter: drop-shadow(0 0 6px rgba(246, 215, 155, 0.95));
+      transform: scale(1.1);
+    }
+    .leaflet-bar a {
+      background: rgba(11, 18, 32, 0.9) !important;
+      color: #F6D79B !important;
+      border-color: rgba(255, 255, 255, 0.12) !important;
+    }
+    .leaflet-popup-content-wrapper {
+      background: rgba(11, 18, 32, 0.96);
+      color: #F3EDE1;
+      border-radius: 14px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+    .leaflet-popup-tip { background: rgba(11, 18, 32, 0.96); }
+    .leaflet-popup-content { margin: 10px 12px; font-family: system-ui, sans-serif; }
+    .pop-name { font-size: 13px; font-weight: 600; color: #F6D79B; }
+    .pop-sub { font-size: 10px; color: #A9B4C4; margin-top: 3px; }
+    .you-dot {
+      width: 16px; height: 16px; border-radius: 50%;
+      background: #1F6F5C; border: 3px solid #F6EFE2;
+      box-shadow: 0 0 0 8px rgba(31, 111, 92, 0.22), 0 0 18px rgba(31, 111, 92, 0.5);
+    }
+    .area-label {
+      direction: rtl; text-align: center; white-space: nowrap;
+      color: #E9E2D4; font-family: system-ui, sans-serif;
+      text-shadow: 0 1px 3px #05080F, 0 0 7px #05080F, 0 0 12px #05080F;
+      pointer-events: none;
+    }
+    .area-label.city { font-size: 12px; font-weight: 700; color: #F6D79B; letter-spacing: .2px; }
+    .area-label.hood { font-size: 10px; font-weight: 500; color: #C9D3DF; opacity: .9; }
+    .area-label.village { font-size: 9px; font-weight: 500; color: #AEBCCB; opacity: .85; }
+    #recenter {
+      position: absolute; bottom: 44px; right: 14px; z-index: 900;
+      width: 40px; height: 40px; border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(11, 18, 32, 0.9); color: #F6D79B;
+      font-size: 18px; display: flex; align-items: center; justify-content: center;
+    }
+    #status {
+      position: absolute; top: 10px; right: 10px; z-index: 900;
+      padding: 5px 10px; border-radius: 10px; direction: rtl;
+      background: rgba(11, 18, 32, 0.85); color: #A9B4C4;
+      font-size: 10px; font-family: system-ui, sans-serif;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: none;
+    }
+    /* إسناد ظاهر دائمًا (Esri/OSM + مصادر بيانات المساجد) — شرط التراخيص. */
+    #attrib {
+      position: absolute; left: 0; right: 0; bottom: 0; z-index: 950;
+      padding: 4px 10px 5px; direction: ltr; text-align: center;
+      background: rgba(5, 8, 15, 0.84);
+      color: rgba(233, 226, 212, 0.88);
+      font: 8px/1.4 system-ui, sans-serif;
+      pointer-events: none;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    #attrib span { display: block; }
+    #attrib span.ar { direction: rtl; font-size: 8.5px; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="status"></div>
+  <div id="attrib">
+    <span>Tiles © Esri — Esri, HERE, Garmin · © OpenStreetMap contributors</span>
+    <span class="ar">بيانات المساجد: GeoNames CC BY 4.0 · OSM ODbL</span>
+  </div>
+  <button id="recenter" aria-label="موقعي">◎</button>
+  <script src="leaflet.js"></script>
+  <script src="areas.js"></script>
+  <script>
+    var P = {
+      gold: '#E8B45A',
+      goldLight: '#F6D79B',
+      emerald: '#1F6F5C',
+      cream: '#F6EFE2',
+      ink: '#05080F'
+    };
+    var map = L.map('map', {
+      zoomControl: true,
+      attributionControl: false,
+      preferCanvas: true,
+      dragging: true,
+      touchZoom: true,
+      scrollWheelZoom: true,
+      doubleClickZoom: true,
+      tap: true,
+      zoomSnap: 0.5,
+      maxZoom: 16,
+      minZoom: 3
+    }).setView([30.0444, 31.2357], 15);
+
+    // خريطة داكنة ببلاطات Esri (مسموح استخدامها مع الإسناد) — سيرفر OSM المباشر
+    // بيرفض الطلبات الجاية من صفحات file://، وCARTO بقت بتطلب مفتاح.
+    var esriAttribution =
+      'Tiles &copy; <a href="https://www.esri.com">Esri</a> — Esri, HERE, Garmin, ' +
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+    L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      { maxZoom: 16, minZoom: 3, attribution: esriAttribution }
+    ).addTo(map);
+    map.createPane('labels');
+    map.getPane('labels').style.zIndex = 350;
+    map.getPane('labels').style.pointerEvents = 'none';
+    L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+      { maxZoom: 16, minZoom: 3, pane: 'labels' }
+    ).addTo(map);
+
+    // علامة مسجد ذهبية بدل النقطة الصفراء (SVG خفيف، بلون الهوية).
+    function mosqueIcon(selected) {
+      var size = selected ? 26 : 18;
+      return L.divIcon({
+        className: 'mosque-icon' + (selected ? ' sel' : ''),
+        html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+          'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<path d="M4 21v-8a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v8"/>' +
+          '<path d="M2.5 21h19"/>' +
+          '<path d="M9.5 21v-4a2.5 2.5 0 0 1 5 0v4"/>' +
+          '<path d="M12 2.5c1.6 2 3 3.4 3 5.1A3 3 0 0 1 12 10.6a3 3 0 0 1-3-3C9 5.9 10.4 4.5 12 2.5z"/>' +
+          '</svg>',
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
+        popupAnchor: [0, -size / 2]
+      });
+    }
+
+    var youMarker = null;
+    var viewportLayer = L.layerGroup().addTo(map);
+    var mosqueLayer = L.layerGroup().addTo(map);
+    var home = [30.0444, 31.2357];
+    var lastHome = null;
+    var initialized = false;
+
+    // دبابيس المساجد داخل الحدود المعروضة (تبعت من Flutter مع كل سحب/تكبير).
+    window.setViewport = function (list) {
+      viewportLayer.clearLayers();
+      (list || []).forEach(function (m) {
+        if (!isFinite(m.la) || !isFinite(m.lo)) return;
+        L.marker([m.la, m.lo], { icon: mosqueIcon(false), keyboard: false }).bindPopup(
+          '<div class="pop-name">' + esc(m.n) + '</div>' +
+          (m.a ? '<div class="pop-sub">' + esc(m.a) + '</div>' : '')
+        ).addTo(viewportLayer);
+      });
+    };
+
+    // نبلّغ Flutter بالحدود المعروضة عشان يبعت مساجد المنطقة (مش أقرب ١٢ بس).
+    var boundsTimer = null;
+    function askViewport() {
+      if (!initialized || !window.MISHKAT_NATIVE) return;
+      if (map.getZoom() < 9) { viewportLayer.clearLayers(); return; }
+      var b = map.getBounds();
+      window.location.href = 'mishkat://bounds?n=' + b.getNorth().toFixed(5) +
+        '&s=' + b.getSouth().toFixed(5) +
+        '&e=' + b.getEast().toFixed(5) +
+        '&w=' + b.getWest().toFixed(5) +
+        '&z=' + map.getZoom();
+    }
+    map.on('moveend', function () {
+      clearTimeout(boundsTimer);
+      boundsTimer = setTimeout(askViewport, 220);
+    });
+
+    // أسماء المناطق والأحياء والقرى (من OSM) فوق البلاطات — عشان تبان مناطق مصر
+    // صح حتى لو بلاطات الخريطة مسمّية المكان بلغة تانية.
+    var cityLayer = L.layerGroup();
+    var hoodLayer = L.layerGroup();
+    var villageLayer = L.layerGroup();
+    var cityAreas = [];
+    var hoodAreas = [];
+    var villageAreas = [];
+
+    function areaIcon(a, kind) {
+      var wide = kind === 'city' ? 150 : (kind === 'hood' ? 110 : 96);
+      return L.divIcon({
+        className: '',
+        html: '<div class="area-label ' + kind + '">' + esc(a.n) + '</div>',
+        iconSize: [wide, 16],
+        iconAnchor: [wide / 2, 8]
+      });
+    }
+
+    function addArea(a, kind, layer) {
+      L.marker([a.la, a.lo], {
+        icon: areaIcon(a, kind),
+        pane: 'areas',
+        interactive: false,
+        keyboard: false
+      }).addTo(layer);
+    }
+
+    (function buildAreas() {
+      var areas = window.MISHKAT_AREAS || [];
+      map.createPane('areas');
+      var pane = map.getPane('areas');
+      pane.style.zIndex = 360;
+      pane.style.pointerEvents = 'none';
+      areas.forEach(function (a) {
+        if (!isFinite(a.la) || !isFinite(a.lo)) return;
+        if (a.k === 1) {
+          cityAreas.push(a);
+          addArea(a, 'city', cityLayer);
+        } else if (a.k === 2) {
+          hoodAreas.push(a);
+        } else {
+          villageAreas.push(a);
+        }
+      });
+      updateAreaZoom();
+      refreshDynamicAreas();
+    })();
+
+    // الأحياء والقرى كتير جدًا — نرسم اللي داخل الشاشة بس عشان الخريطة تفضل سريعة.
+    function fillVisible(list, layer, max) {
+      layer.clearLayers();
+      var b = map.getBounds().pad(0.06);
+      var n = 0;
+      for (var i = 0; i < list.length && n < max; i++) {
+        var a = list[i];
+        if (!b.contains([a.la, a.lo])) continue;
+        addArea(a, a.k === 3 ? 'village' : 'hood', layer);
+        n++;
+      }
+    }
+
+    function updateAreaZoom() {
+      var z = map.getZoom();
+      if (z >= 5) { if (!map.hasLayer(cityLayer)) cityLayer.addTo(map); }
+      else if (map.hasLayer(cityLayer)) map.removeLayer(cityLayer);
+      if (z >= 12) { if (!map.hasLayer(hoodLayer)) hoodLayer.addTo(map); }
+      else if (map.hasLayer(hoodLayer)) map.removeLayer(hoodLayer);
+      if (z >= 13) { if (!map.hasLayer(villageLayer)) villageLayer.addTo(map); }
+      else if (map.hasLayer(villageLayer)) map.removeLayer(villageLayer);
+    }
+
+    function refreshDynamicAreas() {
+      var z = map.getZoom();
+      if (z >= 12) fillVisible(hoodAreas, hoodLayer, 110);
+      if (z >= 13) fillVisible(villageAreas, villageLayer, 130);
+    }
+
+    map.on('zoomend', function () {
+      updateAreaZoom();
+      refreshDynamicAreas();
+    });
+    map.on('moveend', refreshDynamicAreas);
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, function (c) {
+        return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
+      });
+    }
+
+    function setStatus(text) {
+      var el = document.getElementById('status');
+      if (!text) { el.style.display = 'none'; return; }
+      el.textContent = text;
+      el.style.display = 'block';
+    }
+
+    window.setData = function (data) {
+      try {
+        if (!data) return;
+        var lat = Number(data.lat);
+        var lon = Number(data.lon);
+        var hasYou = data.hasYou !== false && isFinite(lat) && isFinite(lon);
+        if (hasYou) {
+          home = [lat, lon];
+          if (youMarker) { youMarker.setLatLng(home); }
+          else {
+            youMarker = L.marker(home, {
+              icon: L.divIcon({ className: '', html: '<div class="you-dot"></div>', iconSize: [16, 16], iconAnchor: [8, 8] })
+            }).addTo(map);
+          }
+          // نوسّط الخريطة أول مرة أو لما موقعك يتغيّر فعليًا — مش مع كل
+          // تحديث للاختيار، عشان سحبك وتكبيرك مايتلغوش.
+          var moved = !lastHome ||
+            Math.abs(lastHome[0] - lat) > 0.0008 ||
+            Math.abs(lastHome[1] - lon) > 0.0008;
+          if (!initialized || moved) map.setView(home, data.zoom || 15);
+          lastHome = home;
+        }
+
+        mosqueLayer.clearLayers();
+        var pts = [];
+        (data.mosques || []).forEach(function (m) {
+          if (!isFinite(m.la) || !isFinite(m.lo)) return;
+          var selected = !!m.sel;
+          var marker = L.marker([m.la, m.lo], { icon: mosqueIcon(selected), keyboard: false });
+          marker.bindPopup(
+            '<div class="pop-name">' + esc(m.n) + '</div>' +
+            '<div class="pop-sub">' + esc(m.d || '') + '</div>'
+          );
+          marker.addTo(mosqueLayer);
+          pts.push([m.la, m.lo]);
+        });
+
+        if (!initialized) {
+          if (pts.length) {
+            var bounds = L.latLngBounds(pts);
+            if (hasYou) bounds.extend(home);
+            map.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 });
+          } else if (hasYou) {
+            map.setView(home, data.zoom || 15);
+          }
+        }
+        initialized = true;
+
+        setStatus('');
+        setTimeout(askViewport, 350);
+      } catch (e) {
+        setStatus('تعذّر تحميل الخريطة');
+      }
+    };
+
+    document.getElementById('recenter').addEventListener('click', function () {
+      map.setView(home, 15, { animate: true });
+    });
+
+    window.addEventListener('load', function () {
+      setStatus('');
+    });
+  </script>
+</body>
+</html>
