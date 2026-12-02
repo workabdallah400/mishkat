@@ -1,0 +1,291 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/material.dart';
+
+import '../location.dart';
+import '../notifications.dart';
+import '../state.dart';
+import '../theme.dart';
+import '../widgets/glass.dart';
+
+/// ورقة أذونات تظهر أول تشغيل: كل الأذونات في مكان واحد.
+/// الإشعارات إلزامية من البوابة، والباقي بنطلبه هنا مرة واحدة.
+class StartupPermissionsSheet extends StatefulWidget {
+  const StartupPermissionsSheet({super.key, required this.state});
+
+  final AppState state;
+
+  @override
+  State<StartupPermissionsSheet> createState() =>
+      _StartupPermissionsSheetState();
+}
+
+class _StartupPermissionsSheetState extends State<StartupPermissionsSheet>
+    with WidgetsBindingObserver {
+  bool? _notifications;
+  bool? _exact;
+  bool? _overlay;
+  bool? _fullScreen;
+  bool? _battery;
+  bool? _location;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
+
+  Future<void> _load() async {
+    if (!Platform.isAndroid) return;
+    final status = await NotificationService.status();
+    final exact = await NotificationService.canExact();
+    final overlay = await NotificationService.canDrawOverlays();
+    final full = await NotificationService.canFullScreen();
+    final battery = await NotificationService.isIgnoringBattery();
+    final location = await LocationService.granted();
+    if (!mounted) return;
+    setState(() {
+      _notifications = status['enabled'] == true;
+      _exact = exact;
+      _overlay = overlay;
+      _fullScreen = full;
+      _battery = battery;
+      _location = location;
+    });
+  }
+
+  Future<void> _askNotifications() async {
+    await NotificationService.requestPermission();
+    await _load();
+  }
+
+  Future<void> _askLocation() async {
+    await widget.state.locateForNearest();
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!Platform.isAndroid) {
+      return const SizedBox.shrink();
+    }
+    final pending = [
+      _notifications != true,
+      _exact != true,
+      _overlay != true,
+      _fullScreen != true,
+      _battery != true,
+      _location != true,
+    ].where((value) => value).length;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.gold.withValues(alpha: 0.14),
+                border: Border.all(
+                  color: AppColors.gold.withValues(alpha: 0.30),
+                ),
+              ),
+              child: const Icon(
+                Icons.verified_user_outlined,
+                size: 22,
+                color: AppColors.goldLight,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'فعّل الأذونات مرة واحدة',
+                    style: AppText.title.copyWith(fontSize: 18),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    pending == 0
+                        ? 'كل حاجة جاهزة ✅'
+                        : 'عشان الأذان وآية الفتح وأقرب جامع يشتغلوا صح.',
+                    style: AppText.bodySoft.copyWith(fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        _PermissionRow(
+          label: 'الإشعارات',
+          subtitle: 'الأذان والصلاة على النبي وآية الفتح',
+          icon: Icons.notifications_active_rounded,
+          on: _notifications,
+          actionLabel: 'سماح',
+          onTap: _askNotifications,
+        ),
+        _PermissionRow(
+          label: 'المنبّهات الدقيقة',
+          subtitle: 'الأذان في وقته بالثانية',
+          icon: Icons.alarm_on_rounded,
+          on: _exact,
+          onTap: NotificationService.openExactSettings,
+        ),
+        _PermissionRow(
+          label: 'الظهور فوق التطبيقات',
+          subtitle: 'شاشة الآية تظهر فور فتح الجهاز',
+          icon: Icons.layers_outlined,
+          on: _overlay,
+          onTap: NotificationService.openOverlaySettings,
+        ),
+        _PermissionRow(
+          label: 'شاشة كاملة فوق القفل',
+          subtitle: 'تظهر وقت الأذان وآية الفتح',
+          icon: Icons.fullscreen_rounded,
+          on: _fullScreen,
+          onTap: NotificationService.openFullScreenSettings,
+        ),
+        _PermissionRow(
+          label: 'تشغيل دائم في الخلفية',
+          subtitle: 'ما يتوقفش لما تشيل التطبيق من قائمة التشغيل',
+          icon: Icons.battery_saver_outlined,
+          on: _battery,
+          onTap: NotificationService.requestIgnoreBattery,
+        ),
+        _PermissionRow(
+          label: 'الموقع',
+          subtitle: 'لعرض أقرب جامع ليك — مش بيتخزّن ولا بيتشارك',
+          icon: Icons.my_location_rounded,
+          on: _location,
+          actionLabel: 'سماح',
+          onTap: _askLocation,
+        ),
+        const SizedBox(height: 14),
+        GlassButton(
+          label: pending == 0 ? 'تم' : 'تمام، فهمت',
+          icon: Icons.check_rounded,
+          expand: true,
+          onTap: () {
+            widget.state.markPermissionsAsked();
+            Navigator.pop(context);
+          },
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'تقدر تغيّر أي إذن في أي وقت من «المزيد».',
+          textAlign: TextAlign.center,
+          style: AppText.label.copyWith(
+            fontSize: 10,
+            color: AppColors.textMuted,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PermissionRow extends StatelessWidget {
+  const _PermissionRow({
+    required this.label,
+    required this.subtitle,
+    required this.icon,
+    required this.on,
+    required this.onTap,
+    this.actionLabel = 'تفعيل',
+  });
+
+  final String label;
+  final String subtitle;
+  final IconData icon;
+  final bool? on;
+  final VoidCallback onTap;
+  final String actionLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = on == true;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: (enabled ? AppColors.emerald : AppColors.gold).withValues(
+                alpha: 0.13,
+              ),
+            ),
+            child: Icon(
+              enabled ? Icons.check_rounded : icon,
+              size: 17,
+              color: enabled ? AppColors.emerald : AppColors.goldLight,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: AppText.body.copyWith(fontSize: 13.5)),
+                Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.label.copyWith(
+                    fontSize: 9.5,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (enabled)
+            Text(
+              'مفعّل',
+              style: AppText.label.copyWith(
+                fontSize: 10.5,
+                color: AppColors.emerald,
+              ),
+            )
+          else
+            TextButton(
+              onPressed: onTap,
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.goldLight,
+                minimumSize: const Size(52, 34),
+                padding: const EdgeInsets.symmetric(horizontal: 9),
+              ),
+              child: Text(
+                actionLabel,
+                style: AppText.label.copyWith(
+                  fontSize: 11,
+                  color: AppColors.goldLight,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
