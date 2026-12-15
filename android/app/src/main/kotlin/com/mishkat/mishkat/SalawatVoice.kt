@@ -32,6 +32,16 @@ object SalawatVoice {
     private var tts: TextToSpeech? = null
     private var speaking = false
 
+    /// إكمال التشغيل الحالي (بيكمّل goAsync في AlarmReceiver).
+    /// لازم يتنادى مرة واحدة دايمًا: عند الانتهاء أو الإيقاف أو
+    /// استبدال التشغيل بتشغيل جديد، وإلا البث يفضل معلّق (م٧).
+    @Volatile
+    private var pendingComplete: (() -> Unit)? = null
+
+    /// جيل التشغيل: callbacks قديمة (TTS خصوصًا) ما تلمسش تشغيل أحدث.
+    @Volatile
+    private var generation = 0
+
     // Any? بدل AudioFocusRequest عشان تحميل الكلاس ما يفشلش على أندرويد أقدم من ٢٦.
     private var focusRequest: Any? = null
 
@@ -76,12 +86,25 @@ object SalawatVoice {
         val handler = Handler(Looper.getMainLooper())
         val loud = forceLoud || NotificationScheduler.isSalawatLoud(app)
 
+        lateinit var completeOnce: () -> Unit
         fun complete() {
             if (finished.compareAndSet(false, true)) {
+                if (pendingComplete === completeOnce) pendingComplete = null
                 handler.removeCallbacksAndMessages(null)
                 abandonFocus(app)
                 onDone?.invoke()
             }
+        }
+        completeOnce = { complete() }
+
+        // تشغيل جديد يستبدل القديم: نوقف صوته ونكمّل إكماله مرة واحدة
+        // قبل ما نسجّل إكمالنا، عشان goAsync القديم ما يعلّقش (م٧).
+        generation++
+        val previous = pendingComplete
+        pendingComplete = completeOnce
+        if (previous != null) {
+            stopPlayback()
+            previous.invoke()
         }
 
         if (!loud || alsoVibrate) {
@@ -128,11 +151,11 @@ object SalawatVoice {
                     "fallback_tts",
                     "تشغيل التسجيل فشل — بنجرب النطق",
                 )
-                speak(app, loud, ::complete)
+                speak(app, loud, handler, ::complete)
             }
         } else {
-            speak(app, loud, ::complete)
-        }
+            speak(app, loud, handler, ::complete)
+        } 
     }
 
     private fun playRecording(
@@ -145,14 +168,28 @@ object SalawatVoice {
         return try {
             player?.release()
             player = null
-            val mp = MediaPlayer.create(context, rawId) ?: return false
+            // ما نستخدمش MediaPlayer.create: هو بيجهّز المشغّل فورًا،
+            // وتغيير AudioAttributes بعد التجهيز أندرويد بيتجاهله غالبًا،
+            // فالصوت ما يطلعش على مسار المنبّه في الصامت (م٦).
+            // الترتيب الصح: سمات ← مصدر ← prepare ← start.
+            val afd = context.resources.openRawResourceFd(rawId) ?: return false
+            val mp = MediaPlayer()
             player = mp
-            mp.setAudioAttributes(attributes(loud))
+            try {
+                mp.setAudioAttributes(attributes(loud))
+                mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            } finally {
+                try {
+                    afd.close()
+                } catch (_: Exception) {
+                }
+            }
             if (loud) requestFocus(context)
 
             mp.setOnCompletionListener {
+                if (player !== it) return@setOnCompletionListener
                 it.release()
-                if (player === it) player = null
+                player = null
                 NotificationScheduler.recordSalawatResult(
                     context,
                     "recording_done",
@@ -162,8 +199,9 @@ object SalawatVoice {
                 complete()
             }
             mp.setOnErrorListener { m, _, _ ->
+                if (player !== m) return@setOnErrorListener true
                 m.release()
-                if (player === m) player = null
+                player = null
                 NotificationScheduler.recordSalawatResult(
                     context,
                     "recording_error",
@@ -173,6 +211,7 @@ object SalawatVoice {
                 complete()
                 true
             }
+            mp.prepare()
             mp.start()
             NotificationScheduler.recordSalawatResult(
                 context,
@@ -220,6 +259,7 @@ object SalawatVoice {
     private fun speak(
         context: Context,
         loud: Boolean,
+        handler: Handler,
         complete: () -> Unit,
     ) {
         if (speaking) {
@@ -227,9 +267,21 @@ object SalawatVoice {
             return
         }
         speaking = true
+        val gen = generation
+        // مهلة أمان: لو المحرك علّق من غير onDone/onError، الإكمال
+        // يحصل برضه وما يعلّقش goAsync (م٧).
+        handler.postDelayed({
+            if (gen == generation && speaking) {
+                stopTts()
+                complete()
+            }
+        }, 15_000L)
         try {
             tts?.shutdown()
             tts = TextToSpeech(context) { status ->
+                // اتوقف أو اتبدّل أثناء تهيئة المحرك: الإكمال حصل خلاص
+                // من stop()/التشغيل الجديد، وما نلمسش حالة أحدث.
+                if (gen != generation) return@TextToSpeech
                 if (status != TextToSpeech.SUCCESS) {
                     Log.w(TAG, "tts init failed: $status")
                     fail(context, "tts_init", "محرك النطق مش متاح")
@@ -260,6 +312,7 @@ object SalawatVoice {
                     override fun onStart(utteranceId: String?) {}
 
                     override fun onDone(utteranceId: String?) {
+                        if (gen != generation) return
                         NotificationScheduler.recordSalawatResult(
                             context,
                             "tts_done",
@@ -271,6 +324,7 @@ object SalawatVoice {
 
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
+                        if (gen != generation) return
                         NotificationScheduler.recordSalawatResult(
                             context,
                             "tts_error",
@@ -377,14 +431,28 @@ object SalawatVoice {
         }
     }
 
-    fun stop() {
+    /// إيقاف الصوت نفسه بس، من غير إكمال — الإكمال مسؤولية اللي نادى.
+    private fun stopPlayback() {
+        val mp = player
+        player = null
         try {
-            player?.stop()
-            player?.release()
+            mp?.stop()
         } catch (_: Exception) {
-        } finally {
-            player = null
-            stopTts()
         }
+        try {
+            mp?.release()
+        } catch (_: Exception) {
+        }
+        stopTts()
+    }
+
+    fun stop() {
+        generation++
+        val pending = pendingComplete
+        pendingComplete = null
+        stopPlayback()
+        // دايمًا نكمّل goAsync مرة واحدة حتى لو الإيقاف جه من بره
+        // (مثال: بدء الأذان) — وإلا البث يفضل معلّق لمهلة النظام (م٧).
+        pending?.invoke()
     }
 }

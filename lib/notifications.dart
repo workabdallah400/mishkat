@@ -1,3 +1,6 @@
+import 'dart:async' show unawaited;
+
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:flutter/services.dart';
 
 import 'data.dart';
@@ -16,6 +19,24 @@ const List<({String id, String name})> quranReciters = [
 /// لا يعتمد على أي حزمة خارجية.
 class NotificationService {
   static const MethodChannel _channel = MethodChannel('mishkat/notifications');
+
+  /// تسجيل خطأ جدولة بدل ابتلاعه بصمت (م١٠): بيظهر في السجل وبيتخزّن
+  /// أصليةً عشان شاشة التشخيص تعرض آخر خطأ ووقته.
+  static void _recordScheduleError(String where, Object error) {
+    debugPrint('Mishkat scheduling error [$where]: $error');
+    unawaited(_sendScheduleError(where, error));
+  }
+
+  static Future<void> _sendScheduleError(String where, Object error) async {
+    try {
+      await _channel.invokeMethod('recordScheduleError', {
+        'where': where,
+        'message': '$error',
+      });
+    } catch (_) {
+      // القناة نفسها مش متاحة — السجل فوق هو آخر ملاذ.
+    }
+  }
 
   static Future<bool> requestPermission() async {
     try {
@@ -57,7 +78,19 @@ class NotificationService {
   static Future<void> openExactSettings() async {
     try {
       await _channel.invokeMethod('openExactSettings');
-    } catch (_) {}
+    } catch (e) {
+      _recordScheduleError('openExactSettings', e);
+    }
+  }
+
+  /// إعادة تسجيل كل المنبّهات عند النظام — تتنادى بعد ما المستخدم يمنح إذن
+  /// «المنبّهات الدقيقة» أو بعد رجوع التطبيق من إعدادات النظام.
+  static Future<void> rearm() async {
+    try {
+      await _channel.invokeMethod('rearm');
+    } catch (e) {
+      _recordScheduleError('rearm', e);
+    }
   }
 
   /// إشعار فوري للتجربة.
@@ -74,10 +107,33 @@ class NotificationService {
     } catch (_) {}
   }
 
+  /// إعدادات حساب المواقيت اللي بتتخزّن أصليةً عند الجدولة (ع٢) عشان
+  /// الجهاز يعيد الحساب في Kotlin لو التطبيق ما اتفتحش أو المنطقة
+  /// الزمنية اتغيرت. من غير محافظة نستخدم القاهرة زي باقي التطبيق.
+  @visibleForTesting
+  static Map<String, Object> prayerConfig({
+    required bool enabled,
+    required int days,
+    EgyptArea? area,
+    required bool preAlert,
+  }) => {
+    'enabled': enabled,
+    'days': days,
+    'latitude': area?.lat ?? defaultLatitude,
+    'longitude': area?.lon ?? defaultLongitude,
+    'areaName': area?.name ?? 'القاهرة',
+    'preAlert': preAlert,
+  };
+
+  /// عنوان تنبيه قبل الصلاة (ص١): «اقترب وقت الفجر».
+  @visibleForTesting
+  static String prePrayerTitle(String prayerName) => 'اقترب وقت $prayerName';
+
   /// يجدول أذان الصلوات القادمة لعدد [days] يوم.
   ///
-  /// ٣٠ يومًا بدل ٧: الجهاز بيعيد جدولة المتبقي عند كل أذان، فالأذان ما يقفش
-  /// بعد أسبوع حتى لو التطبيق ما اتفتحش.
+  /// القائمة المرسلة تغطية أولية بس: الإعدادات بتتخزّن أصليةً والجهاز
+  /// بيعيد حساب المواقيت في Kotlin قبل ما التغطية تخلص، فالأذان ما يقفش
+  /// بعد ٣٠ يوم حتى لو التطبيق ما اتفتحش (ع٢).
   static Future<void> schedulePrayers({
     bool enabled = true,
     int days = 30,
@@ -85,16 +141,26 @@ class NotificationService {
     bool preAlert = true,
   }) async {
     try {
+      final config = prayerConfig(
+        enabled: enabled,
+        days: days,
+        area: area,
+        preAlert: preAlert,
+      );
       if (!enabled) {
         await _channel.invokeMethod('schedulePrayers', {
           'prayers': <Map<String, Object>>[],
+          'config': config,
         });
         return;
       }
       await _channel.invokeMethod('schedulePrayers', {
         'prayers': _buildPrayers(days, area, preAlert: preAlert),
+        'config': config,
       });
-    } catch (_) {}
+    } catch (e) {
+      _recordScheduleError('schedulePrayers', e);
+    }
   }
 
   static Future<void> setSalawat(bool enabled, int intervalMinutes) async {
@@ -103,14 +169,18 @@ class NotificationService {
         'enabled': enabled,
         'intervalMinutes': intervalMinutes,
       });
-    } catch (_) {}
+    } catch (e) {
+      _recordScheduleError('scheduleSalawat', e);
+    }
   }
 
   /// أوقات الهدوء توقف صوت التذكير فقط، والإشعار يفضل يوصل.
   static Future<void> setQuietHours(bool enabled) async {
     try {
       await _channel.invokeMethod('setQuietHours', {'enabled': enabled});
-    } catch (_) {}
+    } catch (e) {
+      _recordScheduleError('setQuietHours', e);
+    }
   }
 
   static Future<void> setQuietWindow(int startHour, int endHour) async {
@@ -119,7 +189,9 @@ class NotificationService {
         'start': startHour,
         'end': endHour,
       });
-    } catch (_) {}
+    } catch (e) {
+      _recordScheduleError('setQuietWindow', e);
+    }
   }
 
   static Future<String> salawatVoiceMode() async {
@@ -140,13 +212,17 @@ class NotificationService {
   static Future<void> setKahfReminder(bool enabled) async {
     try {
       await _channel.invokeMethod('setKahfReminder', {'enabled': enabled});
-    } catch (_) {}
+    } catch (e) {
+      _recordScheduleError('setKahfReminder', e);
+    }
   }
 
   static Future<void> setAdhkarReminder(bool enabled) async {
     try {
       await _channel.invokeMethod('setAdhkarReminder', {'enabled': enabled});
-    } catch (_) {}
+    } catch (e) {
+      _recordScheduleError('setAdhkarReminder', e);
+    }
   }
 
   static Future<bool> playAyahAudio(
@@ -170,6 +246,15 @@ class NotificationService {
     try {
       await _channel.invokeMethod('stopAyahAudio');
     } catch (_) {}
+  }
+
+  /// هل تلاوة الآية شغّالة فعلًا؟ (لمزامنة زر التشغيل/الإيقاف)
+  static Future<bool> isAyahAudioPlaying() async {
+    try {
+      return await _channel.invokeMethod<bool>('ayahAudioPlaying') ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// إيقاف الأذان الجاري — بيوقف الخدمة الأمامية وصوت الأذان معًا.
@@ -251,7 +336,9 @@ class NotificationService {
   static Future<void> setSalawatLoud(bool enabled) async {
     try {
       await _channel.invokeMethod('setSalawatLoud', {'enabled': enabled});
-    } catch (_) {}
+    } catch (e) {
+      _recordScheduleError('setSalawatLoud', e);
+    }
   }
 
   /// «اختبار الآن»: ينطق ويهزّ دايمًا، ويتخطى أوقات الهدوء.
@@ -340,7 +427,9 @@ class NotificationService {
   static Future<void> cancelAll() async {
     try {
       await _channel.invokeMethod('cancelAll');
-    } catch (_) {}
+    } catch (e) {
+      _recordScheduleError('cancelAll', e);
+    }
   }
 
   /// آية الفتح: خدمة خفيفة تعرض آية جديدة عند كل فتح للجهاز.
@@ -401,13 +490,17 @@ class NotificationService {
   static Future<void> openFullScreenSettings() async {
     try {
       await _channel.invokeMethod('openFullScreenSettings');
-    } catch (_) {}
+    } catch (e) {
+      _recordScheduleError('openFullScreenSettings', e);
+    }
   }
 
   static Future<void> openNotificationSettings() async {
     try {
       await _channel.invokeMethod('openNotificationSettings');
-    } catch (_) {}
+    } catch (e) {
+      _recordScheduleError('openNotificationSettings', e);
+    }
   }
 
   /// يعرض آية الفتح الآن للتجربة.
@@ -479,6 +572,20 @@ class NotificationService {
     } catch (_) {}
   }
 
+  /// يوم تقويمي بإزاحة [offset] — مستقل عن طول اليوم الفعلي (توقيت صيفي).
+  /// مكشوفة للاختبار عشان نثبت إن الأيام مش بتتكرر ولا بتضيع.
+  @visibleForTesting
+  static DateTime calendarDayOf(DateTime now, int offset) =>
+      DateTime(now.year, now.month, now.day + offset);
+
+  /// بناء قائمة الجدولة مكشوف للاختبار (عناوين/معرّفات/تنبيه قبل الصلاة).
+  @visibleForTesting
+  static List<Map<String, Object>> buildPrayersForTesting(
+    int days,
+    EgyptArea? area, {
+    bool preAlert = true,
+  }) => _buildPrayers(days, area, preAlert: preAlert);
+
   static List<Map<String, Object>> _buildPrayers(
     int days,
     EgyptArea? area, {
@@ -487,7 +594,9 @@ class NotificationService {
     final out = <Map<String, Object>>[];
     final now = appNow();
     for (var d = 0; d < days; d++) {
-      final day = DateTime(now.year, now.month, now.day).add(Duration(days: d));
+      // يوم تقويمي (مش ٢٤ ساعة مطلقة): يوم تغيير التوقيت الصيفي في مصر
+      // بيبقى ٢٣ أو ٢٥ ساعة، والإضافة المطلقة كانت تكرر يومًا وتضيّع آخر يوم.
+      final day = calendarDayOf(now, d);
       final list = buildTodayPrayers(day, area);
       for (var i = 0; i < list.length; i++) {
         final p = list[i];
@@ -499,6 +608,7 @@ class NotificationService {
           'timeMillis': p.at.millisecondsSinceEpoch,
           'title': 'حان وقت ${p.name}',
           'body': '${p.name} — ${timeLabel(p.at)}. تقبّل الله.',
+          'preTitle': prePrayerTitle(p.name),
         };
         if (preAlert && preAt.isAfter(now)) {
           item['preTimeMillis'] = preAt.millisecondsSinceEpoch;

@@ -8,6 +8,9 @@ import android.content.Intent
 /// ثم يعيد جدولة التذكير أو بقية الصلوات.
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // أي بث بيوصلك معناه إن التطبيق لسه مش مقفول بالقوة — نتأكد إن
+        // شبكة الأمان الدورية مسجّلة من غير ما نستنى فتح التطبيق.
+        MishkatHealJobService.ensureScheduled(context)
         val id = intent.getIntExtra("id", 0)
         val title = intent.getStringExtra("title") ?: "مِشكاة"
         val body = intent.getStringExtra("body") ?: ""
@@ -67,12 +70,33 @@ class AlarmReceiver : BroadcastReceiver() {
         } else if (type == "prayer") {
             // الأذان الكامل على مسار المنبّه — يكمّل في الخلفية حتى لو الجهاز صامت.
             AdhanService.play(context, title = title)
-            // الأذان ما يقفش بعد أسبوع: كل منبّه بيعيد تسجيل المتبقي.
-            NotificationScheduler.rescheduleStoredPrayers(context)
+            // الأذان ما يقفش بعد ٣٠ يوم (ع٢): كل منبّه بيجدّد الجدولة،
+            // ولو التغطية قربت تخلص بيعيد الحساب أصليةً من الإعدادات.
+            NotificationScheduler.refreshPrayers(context)
         } else if (type == "kahf") {
-            NotificationScheduler.scheduleKahfReminder(context, true)
+            // نحترم حالة التفعيل المخزّنة فعليًا (م١٦): لو اتقفل بعد
+            // الجدولة وقبل الاستلام، الاستلام ما يرجّعوش.
+            if (NotificationScheduler.kahfEnabled(context)) {
+                NotificationScheduler.scheduleKahfReminder(context, true)
+            } else {
+                NotificationScheduler.cancel(
+                    context,
+                    NotificationScheduler.KAHF_ID,
+                )
+            }
         } else if (type == "adhkar_morning" || type == "adhkar_evening") {
-            NotificationScheduler.scheduleAdhkarReminders(context, true)
+            if (NotificationScheduler.adhkarEnabled(context)) {
+                NotificationScheduler.scheduleAdhkarReminders(context, true)
+            } else {
+                NotificationScheduler.cancel(
+                    context,
+                    NotificationScheduler.ADHKAR_MORNING_ID,
+                )
+                NotificationScheduler.cancel(
+                    context,
+                    NotificationScheduler.ADHKAR_EVENING_ID,
+                )
+            }
         }
     }
 }

@@ -102,7 +102,7 @@ class AdhanService : Service() {
                 val builder = NotificationCompat.Builder(context, NotificationScheduler.CHANNEL_AZAN)
                     .setSmallIcon(R.drawable.ic_stat_mishkat)
                     .setContentTitle("حان وقت الصلاة")
-                    .setContentText("تقبّل الله — اضغط لتشغيل الأذان.")
+                    .setContentText("تقبّل الله — اضغط لفتح التطبيق.")
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setCategory(NotificationCompat.CATEGORY_ALARM)
                     .setAutoCancel(true)
@@ -139,6 +139,11 @@ class AdhanService : Service() {
     private var focusRequest: Any? = null
     private val handler = Handler(Looper.getMainLooper())
     private var finishing = false
+
+    /// الكتم من أزرار الصوت: خطوات تدرّج الصوت في أول ثوانٍ لازم
+    /// تحترمه وما ترجّعش ترفع الصوت بعد ما المستخدم كتمه (م١٥).
+    @Volatile
+    private var muted = false
     private var voiceId: String = AdhanVoices.DEFAULT
     private var adhanTitle: String = "حان وقت الصلاة"
 
@@ -155,6 +160,7 @@ class AdhanService : Service() {
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_MUTE) {
+            muted = true
             try {
                 player?.setVolume(0f, 0f)
             } catch (_: Exception) {
@@ -162,6 +168,7 @@ class AdhanService : Service() {
             return START_NOT_STICKY
         }
         finishing = false
+        muted = false
         // أي تشغيل جديد يلغي التنبيه الاحتياطي القديم (لو كان اتضاف قبل كده).
         try {
             NotificationManagerCompat.from(this).cancel(FALLBACK_ID)
@@ -369,7 +376,7 @@ class AdhanService : Service() {
             for (step in 1..steps) {
                 val vol = 0.15f + (0.85f * step / steps)
                 handler.postDelayed({
-                    if (player === mp) {
+                    if (player === mp && !muted) {
                         try {
                             mp.setVolume(vol, vol)
                         } catch (_: Exception) {
@@ -416,6 +423,7 @@ class AdhanService : Service() {
     private fun finish() {
         if (finishing) return
         finishing = true
+        muted = false
         usingOverlay = false
         isPlaying = false
         currentVoiceId = null

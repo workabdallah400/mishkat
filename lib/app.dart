@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'mosques.dart';
 import 'navigation.dart';
+import 'notifications.dart';
 import 'quran.dart';
 import 'screens/adhan_screen.dart';
 import 'screens/notification_gate.dart';
@@ -17,7 +20,7 @@ class MishkatApp extends StatefulWidget {
     super.key,
     this.quran,
     this.mosques,
-    this.onlineMap = true,
+    this.onlineMap = false,
     this.saved,
   });
 
@@ -34,6 +37,8 @@ class _MishkatAppState extends State<MishkatApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   bool _routeOpen = false;
   String? _queuedRoute;
+  Timer? _dayTimer;
+  bool _mosquesFailed = false;
 
   late final AppState _state = AppState(
     quran: widget.quran,
@@ -51,14 +56,29 @@ class _MishkatAppState extends State<MishkatApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkPendingRoute();
       _state.syncAyahFromNative();
+      _initNative();
     });
+    // التطبيق ممكن يفضل مفتوح بعد منتصف الليل — نحدّث فترات الإحصائيات
+    // وعلامات الصلوات كل دقيقة بدل ما تفضل بقيم اليوم اللي فات.
+    _dayTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => _state.refreshDaily(),
+    );
     // تحميل المساجد في الخلفية بعد أول إطار — مش بيأخّر الإقلاع.
-    if (widget.mosques == null) {
-      MosqueIndex.load()
-          .then((index) {
-            if (mounted) _state.attachMosques(index);
-          })
-          .catchError((Object _) {});
+    if (widget.mosques == null) _loadMosques();
+  }
+
+  /// تحميل فهرس المساجد — الفشل بيظهر للمستخدم مع زر إعادة محاولة
+  /// بدل ما يتبلع بصمت وتفضل «أقرب جامع» فاضية للأبد.
+  Future<void> _loadMosques() async {
+    try {
+      final index = await MosqueIndex.load();
+      if (!mounted) return;
+      if (_mosquesFailed) setState(() => _mosquesFailed = false);
+      _state.attachMosques(index);
+    } catch (error, stack) {
+      debugPrint('Mishkat: فشل تحميل فهرس المساجد — $error\n$stack');
+      if (mounted) setState(() => _mosquesFailed = true);
     }
   }
 
@@ -88,16 +108,36 @@ class _MishkatAppState extends State<MishkatApp> with WidgetsBindingObserver {
         .whenComplete(() => _routeOpen = false);
   }
 
+  bool? _lastExact;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _checkPendingRoute();
       _state.syncAyahFromNative();
+      _state.refreshDaily();
+      // لو المستخدم رجع من إعدادات النظام بعد ما فعّل «المنبّهات الدقيقة»،
+      // نعيد تسجيل المنبّهات فورًا بدل ما تفضل مؤجّلة لحد فتح التطبيق الجاي.
+      NotificationService.canExact().then((exact) {
+        if (_lastExact != null && _lastExact != exact) {
+          NotificationService.rearm();
+        }
+        _lastExact = exact;
+      });
     }
+  }
+
+  /// أول فحص بعد الإقلاع: نطلب إذن الإشعارات وبعدها نزامن كل الإعدادات
+  /// من الحالة الحالية (مش من نسخة قديمة) — عشان أي تعديل عمله المستخدم
+  /// بسرعة ما يتكتبش فوقه.
+  Future<void> _initNative() async {
+    await NotificationService.requestPermission();
+    await _state.applyNativeSettings();
   }
 
   @override
   void dispose() {
+    _dayTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     NavigationService.clear();
     _state.dispose();
@@ -129,9 +169,63 @@ class _MishkatAppState extends State<MishkatApp> with WidgetsBindingObserver {
                 textDirection: TextDirection.rtl,
                 child: MediaQuery(
                   data: media.copyWith(
-                    textScaler: TextScaler.linear(_state.textScale),
+                    // مقياس التطبيق بيتركّب فوق مقياس خط النظام بدل ما
+                    // يلغيه — إعداد إمكانية الوصول في الجهاز يفضل محترمًا.
+                    textScaler: _CombinedTextScaler(
+                      base: media.textScaler,
+                      factor: _state.textScale,
+                    ),
                   ),
-                  child: child ?? const SizedBox.shrink(),
+                  child: Stack(
+                    children: [
+                      child ?? const SizedBox.shrink(),
+                      if (_mosquesFailed)
+                        Positioned(
+                          left: 16,
+                          right: 16,
+                          bottom: 96 + media.padding.bottom,
+                          child: Material(
+                            color: Colors.transparent,
+                            child: Container(
+                              padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(16),
+                                color: const Color(0xE61A2430),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.14),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.mosque_outlined,
+                                    size: 18,
+                                    color: Color(0xFFE8B45A),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  const Expanded(
+                                    child: Text(
+                                      'تعذّر تحميل فهرس المساجد — «أقرب جامع» مش متاح دلوقتي.',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () {
+                                      setState(() => _mosquesFailed = false);
+                                      _loadMosques();
+                                    },
+                                    child: const Text('إعادة المحاولة'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               );
             },
@@ -145,4 +239,32 @@ class _MishkatAppState extends State<MishkatApp> with WidgetsBindingObserver {
       ),
     );
   }
+}
+
+/// مقياس خط مركّب: مقياس نظام التشغيل (إمكانية الوصول) مضروبًا في مقياس
+/// التطبيق، مع قصّ الناتج الكلي عشان التخطيط ما يتكسرش عند القيم القصوى.
+class _CombinedTextScaler extends TextScaler {
+  const _CombinedTextScaler({required this.base, required this.factor});
+
+  final TextScaler base;
+  final double factor;
+
+  @override
+  double scale(double fontSize) {
+    final safeFactor = factor.isFinite ? factor.clamp(0.8, 1.5) : 1.0;
+    final scaled = base.scale(fontSize) * safeFactor;
+    return scaled.clamp(fontSize * 0.8, fontSize * 2.2);
+  }
+
+  @override
+  double get textScaleFactor => scale(1);
+
+  @override
+  bool operator ==(Object other) =>
+      other is _CombinedTextScaler &&
+      other.base == base &&
+      other.factor == factor;
+
+  @override
+  int get hashCode => Object.hash(base, factor);
 }

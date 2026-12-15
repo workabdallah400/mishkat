@@ -45,6 +45,29 @@ object AdhanVoices {
         ),
     )
 
+    /// الأصوات المتاحة فعلًا بعد التحقق إن ملفاتها موجودة في الموارد.
+    /// لو ولا صوت متاح بترمي IllegalStateException برسالة واضحة بدل
+    /// قائمة فاضية صامتة — قناة `adhanVoices` في NotificationBridge
+    /// لازم تلفّها بـtry/catch وترجع result.error(
+    /// "ADHAN_VOICES_UNAVAILABLE", الرسالة, null) عشان Dart يعرض
+    /// خطأ/إعادة محاولة بدل شاشة فاضية.
+    fun allChecked(context: Context): List<Voice> {
+        val available = all().filter { voice ->
+            try {
+                val afd = context.resources.openRawResourceFd(voice.resId)
+                val ok = afd != null && afd.length > 0L
+                afd?.close()
+                ok
+            } catch (_: Exception) {
+                false
+            }
+        }
+        if (available.isEmpty()) {
+            throw IllegalStateException("أصوات الأذان غير متاحة في هذا الإصدار")
+        }
+        return available
+    }
+
     fun currentId(context: Context): String {
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY, DEFAULT)
