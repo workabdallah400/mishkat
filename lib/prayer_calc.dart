@@ -7,6 +7,9 @@ import 'dart:math' as math;
 ///
 /// الخوارزمية معيارية (Solar declination + Equation of Time + Hour angle)
 /// ومتحقَّق منها مقابل Aladhan API في `test/prayer_calc_test.dart`.
+///
+/// نفس المعادلات والمعاملات منقولة حرفيًا في `PrayerCalc.kt` عشان الجهاز
+/// يعيد الحساب لوحده — أي تعديل هنا لازم ينعكس هناك رقمًا برقم.
 class PrayerCalc {
   static const double fajrAngle = 19.5;
   static const double ishaAngle = 17.5;
