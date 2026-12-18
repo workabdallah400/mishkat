@@ -21,6 +21,7 @@ class _AdhanVoiceSheetState extends State<_AdhanVoiceSheet> {
   List<Map<String, dynamic>> _voices = const [];
   String _current = 'harak';
   bool _loading = true;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -29,13 +30,31 @@ class _AdhanVoiceSheetState extends State<_AdhanVoiceSheet> {
   }
 
   Future<void> _load() async {
-    final voices = await NotificationService.adhanVoices();
-    final current = await NotificationService.adhanVoice();
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _failed = false;
+      });
+    }
+    List<Map<String, dynamic>> voices = const [];
+    var current = _current;
+    try {
+      voices = await NotificationService.adhanVoices().timeout(
+        const Duration(seconds: 5),
+      );
+      current = await NotificationService.adhanVoice().timeout(
+        const Duration(seconds: 5),
+      );
+    } catch (_) {
+      voices = const [];
+    }
     if (!mounted) return;
     setState(() {
       _voices = voices;
       _current = current;
       _loading = false;
+      // الأصوات مرفقة جوه التطبيق — قائمة فاضية معناها فشل تحميل.
+      _failed = voices.isEmpty;
     });
   }
 
@@ -82,7 +101,24 @@ class _AdhanVoiceSheetState extends State<_AdhanVoiceSheet> {
               ),
             ),
           )
-        else
+        else if (_failed) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            child: Text(
+              'تعذّر تحميل أصوات الأذان — جرّب تاني.',
+              textAlign: TextAlign.center,
+              style: AppText.bodySoft.copyWith(fontSize: 13),
+            ),
+          ),
+          GlassButton(
+            label: 'إعادة المحاولة',
+            icon: Icons.refresh_rounded,
+            primary: false,
+            expand: true,
+            onTap: _load,
+          ),
+          const SizedBox(height: 8),
+        ] else
           for (final voice in _voices) ...[
             _VoiceRow(
               id: (voice['id'] ?? '').toString(),

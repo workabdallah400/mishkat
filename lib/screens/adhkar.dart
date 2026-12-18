@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data.dart';
 import '../dhikr_data.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../widgets/glass.dart';
+import 'hisn.dart';
 import 'root.dart';
 
 /// شاشة الأذكار اليومية والمسبحة الإلكترونية والأدعية المختارة.
@@ -20,9 +22,12 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
   late int _section = widget.initialTab; // 0: الأذكار, 1: المسبحة, 2: الأدعية
   int _dhikrCategory =
       0; // 0: الصباح, 1: المساء, 2: بعد الصلاة, 3: النوم, 4: الاستيقاظ
-  final Map<String, int> _remaining = {};
-  int _tasbihPhraseIndex = 0;
-  int _tasbihCycle = 0;
+
+  // العدّادات محفوظة في الحالة (adhkarCounters) عشان ترجع زي ما هي بعد
+  // الخروج من الشاشة أو قفل التطبيق — مش حالة شاشة بتضيع.
+  static String _dhikrKey(int category, int idx) => 'adhkar:$category:$idx';
+  static const _tasbihCycleKey = 'tasbih:cycle';
+  static const _tasbihPhraseKey = 'tasbih:phrase';
 
   List<DhikrItem> get _currentList => switch (_dhikrCategory) {
     0 => morningAdhkar,
@@ -32,14 +37,23 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     _ => wakeAdhkar,
   };
 
-  int _leftFor(int idx, DhikrItem item) =>
-      _remaining['$_dhikrCategory:$idx'] ?? item.count;
+  // بنخزّن «المنجز» مش «المتبقي»: setAdhkarCounter بيشيل المفتاح عند
+  // صفر والقراءة الافتراضية صفر، فالمتبقي صفر (ذكر مكتمل) كان هيتقرأ
+  // كأنه لسه ما بدأش.
+  int _doneFor(AppState state, int idx, DhikrItem item) =>
+      (state.adhkarCounters[_dhikrKey(_dhikrCategory, idx)] ?? 0).clamp(
+        0,
+        item.count,
+      );
 
-  void _tapDhikr(int idx, DhikrItem item) {
-    final left = _leftFor(idx, item);
-    if (left <= 0) return;
+  int _leftFor(AppState state, int idx, DhikrItem item) =>
+      item.count - _doneFor(state, idx, item);
+
+  void _tapDhikr(AppState state, int idx, DhikrItem item) {
+    final done = _doneFor(state, idx, item);
+    if (done >= item.count) return;
     HapticFeedback.selectionClick();
-    setState(() => _remaining['$_dhikrCategory:$idx'] = left - 1);
+    state.setAdhkarCounter(_dhikrKey(_dhikrCategory, idx), done + 1);
   }
 
   @override
@@ -81,7 +95,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
           ),
           Expanded(
             child: switch (_section) {
-              0 => _buildAdhkar(),
+              0 => _buildAdhkar(state),
               1 => _buildTasbih(state),
               _ => _buildDuas(),
             },
@@ -91,11 +105,56 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
     );
   }
 
-  Widget _buildAdhkar() {
+  Widget _buildAdhkar(AppState state) {
     final list = _currentList;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
       children: [
+        GlassPanel(
+          radius: 22,
+          blur: 18,
+          opacity: 0.07,
+          accent: AppColors.emerald,
+          padding: const EdgeInsets.all(16),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const HisnScreen()),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.menu_book_rounded,
+                size: 22,
+                color: AppColors.goldLight,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'حصن المسلم الكامل',
+                      style: AppText.title.copyWith(fontSize: 15),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '١٣٣ بابًا · ٢٩٠ ذكرًا ودعاءً — بحث وتصفح وعدّاد',
+                      style: AppText.label.copyWith(
+                        fontSize: 10,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_left_rounded,
+                size: 20,
+                color: AppColors.goldLight,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -121,8 +180,8 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
         for (var i = 0; i < list.length; i++) ...[
           _DhikrCard(
             item: list[i],
-            left: _leftFor(i, list[i]),
-            onTap: () => _tapDhikr(i, list[i]),
+            left: _leftFor(state, i, list[i]),
+            onTap: () => _tapDhikr(state, i, list[i]),
           ),
           const SizedBox(height: 10),
         ],
@@ -131,11 +190,22 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
   }
 
   Widget _buildTasbih(AppState state) {
-    final phrase = tasbihPhrases[_tasbihPhraseIndex];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-      child: Column(
-        children: [
+    final phraseIndex = (state.adhkarCounters[_tasbihPhraseKey] ?? 0).clamp(
+      0,
+      tasbihPhrases.length - 1,
+    );
+    final cycle = (state.adhkarCounters[_tasbihCycleKey] ?? 0).clamp(0, 33);
+    final phrase = tasbihPhrases[phraseIndex];
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: (constraints.maxHeight - 36).clamp(0.0, 10000.0),
+          ),
+          child: IntrinsicHeight(
+            child: Column(
+              children: [
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -144,8 +214,12 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
               for (var i = 0; i < tasbihPhrases.length; i++)
                 GlassChip(
                   label: tasbihPhrases[i],
-                  selected: _tasbihPhraseIndex == i,
-                  onTap: () => setState(() => _tasbihPhraseIndex = i),
+                  selected: phraseIndex == i,
+                  onTap: () {
+                    state.setAdhkarCounter(_tasbihPhraseKey, i);
+                    // تبديل العبارة يبدأ دورة جديدة.
+                    state.setAdhkarCounter(_tasbihCycleKey, 0);
+                  },
                 ),
             ],
           ),
@@ -153,7 +227,10 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
           GestureDetector(
             onTap: () {
               HapticFeedback.lightImpact();
-              setState(() => _tasbihCycle = (_tasbihCycle + 1) % 34);
+              state.setAdhkarCounter(
+                _tasbihCycleKey,
+                nextTasbihCycle(cycle),
+              );
               state.addTasbih();
             },
             child: GlassPanel(
@@ -161,15 +238,18 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
               blur: 24,
               opacity: 0.12,
               accent: AppColors.gold,
-              padding: const EdgeInsets.all(34),
-              child: SizedBox(
-                width: 170,
-                height: 170,
+              padding: const EdgeInsets.all(26),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minWidth: 170,
+                  minHeight: 170,
+                ),
                 child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      arabicDigits('$_tasbihCycle'),
+                      arabicDigits('$cycle'),
                       style: AppText.display.copyWith(
                         fontSize: 48,
                         color: AppColors.goldLight,
@@ -202,8 +282,14 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Row(
               children: [
-                Text('إجمالي التسبيح:', style: AppText.bodySoft),
-                const Spacer(),
+                Expanded(
+                  child: Text(
+                    'إجمالي التسبيح:',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.bodySoft,
+                  ),
+                ),
                 Text(
                   arabicDigits('${state.tasbihCount}'),
                   style: AppText.title.copyWith(
@@ -213,7 +299,7 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
                 ),
                 const SizedBox(width: 12),
                 GestureDetector(
-                  onTap: () => setState(() => _tasbihCycle = 0),
+                  onTap: () => state.setAdhkarCounter(_tasbihCycleKey, 0),
                   child: Text(
                     'تصفير الدورة',
                     style: AppText.label.copyWith(color: AppColors.emerald),
@@ -222,7 +308,10 @@ class _AdhkarScreenState extends State<AdhkarScreen> {
               ],
             ),
           ),
-        ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

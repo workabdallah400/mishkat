@@ -18,6 +18,7 @@ class DiagnosticsScreen extends StatefulWidget {
 class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
   Map<String, dynamic>? _data;
   bool _loading = true;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -26,11 +27,26 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
   }
 
   Future<void> _load() async {
-    final data = await NotificationService.diagnostics();
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _failed = false;
+      });
+    }
+    Map<String, dynamic> data = const {};
+    try {
+      // مهلة: لو القناة الأصلية علّقت ما نفضلش على السبينر للأبد.
+      data = await NotificationService.diagnostics().timeout(
+        const Duration(seconds: 5),
+      );
+    } catch (_) {
+      data = const {};
+    }
     if (!mounted) return;
     setState(() {
       _data = data;
       _loading = false;
+      _failed = data.isEmpty;
     });
   }
 
@@ -82,6 +98,7 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
     final data = _data ?? const <String, dynamic>{};
     final notifications = data['notifications'] == true;
     final exact = data['exact'] == true;
+    final healJob = data['healJob'] == true;
     final ringer = data['ringerMode']?.toString();
     final dnd = (data['dnd'] as num?)?.toInt() ?? 0;
     final powerSave = data['powerSave'] == true;
@@ -98,6 +115,73 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
     final overlay = data['overlay'] == true;
     final adhanVoice = data['adhanVoice']?.toString();
     final channels = data['channels'];
+    // آخر خطأ جدولة لو الطبقة الأصلية خزّنته في بيانات التشخيص
+    // (المفاتيح الفعلية: lastScheduleErrorMessage + lastScheduleErrorTime
+    // بالميللي — والبدائل القديمة محفوظة دفاعيًا).
+    final scheduleError =
+        (data['lastScheduleErrorMessage'] ??
+                data['lastScheduleError'] ??
+                data['scheduleError'] ??
+                data['lastSchedulingError'])
+            ?.toString();
+    final scheduleErrorTime =
+        ((data['lastScheduleErrorTime'] ?? data['scheduleErrorTime']) as num?)
+            ?.toInt();
+
+    // قبل وصول البيانات ما نعرضش حالات افتراضية «مقفولة/غير مسموح» —
+    // حالة تحميل أو فشل صريحة بس.
+    if ((_loading && _data == null) || (!_loading && _failed)) {
+      return GlassPage(
+        title: 'تشخيص التنبيه',
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+          child: GlassPanel(
+            radius: 24,
+            blur: 22,
+            opacity: 0.07,
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_loading) ...[
+                  const SizedBox(
+                    width: 26,
+                    height: 26,
+                    child: CircularProgressIndicator(strokeWidth: 2.4),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'بنقرأ حالة التنبيهات من النظام…',
+                    textAlign: TextAlign.center,
+                    style: AppText.bodySoft.copyWith(fontSize: 13),
+                  ),
+                ] else ...[
+                  Icon(
+                    Icons.error_outline_rounded,
+                    size: 28,
+                    color: AppColors.danger,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'تعذّر قراءة حالة التنبيهات من النظام — جرّب تاني.',
+                    textAlign: TextAlign.center,
+                    style: AppText.bodySoft.copyWith(fontSize: 13),
+                  ),
+                  const SizedBox(height: 16),
+                  GlassButton(
+                    label: 'إعادة المحاولة',
+                    icon: Icons.refresh_rounded,
+                    primary: false,
+                    expand: true,
+                    onTap: _load,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return GlassPage(
       title: 'تشخيص التنبيه',
@@ -205,6 +289,12 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                     ),
                     _divider(),
                     _DiagRow(
+                      label: 'شبكة الأمان الدورية',
+                      value: healJob ? 'شغّالة' : 'متوقفة',
+                      good: healJob,
+                    ),
+                    _divider(),
+                    _DiagRow(
                       label: 'توفير البطارية',
                       value: powerSave ? 'مفعّل' : 'غير مفعّل',
                       good: !powerSave,
@@ -291,6 +381,36 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                 ),
               ),
               const SizedBox(height: 18),
+              SectionTitle(title: 'أخطاء الجدولة'),
+              GlassPanel(
+                radius: 24,
+                blur: 20,
+                opacity: 0.055,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 4,
+                ),
+                child: Column(
+                  children: [
+                    _DiagRow(
+                      label: 'آخر خطأ جدولة',
+                      value: (scheduleError == null || scheduleError.isEmpty)
+                          ? 'مفيش خطأ مسجّل'
+                          : scheduleError,
+                      good: scheduleError == null || scheduleError.isEmpty,
+                    ),
+                    if (scheduleErrorTime != null &&
+                        scheduleErrorTime > 0) ...[
+                      _divider(),
+                      _DiagRow(
+                        label: 'وقت الخطأ',
+                        value: _when(scheduleErrorTime),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
               SectionTitle(title: 'القنوات'),
               GlassPanel(
                 radius: 24,
@@ -332,6 +452,22 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                     height: 22,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   ),
+                ),
+              ],
+              if (!_loading && _failed) ...[
+                const SizedBox(height: 18),
+                Text(
+                  'تعذّر قراءة حالة التنبيهات من النظام — جرّب تاني.',
+                  textAlign: TextAlign.center,
+                  style: AppText.bodySoft.copyWith(fontSize: 13),
+                ),
+                const SizedBox(height: 10),
+                GlassButton(
+                  label: 'إعادة المحاولة',
+                  icon: Icons.refresh_rounded,
+                  primary: false,
+                  expand: true,
+                  onTap: _load,
                 ),
               ],
             ],

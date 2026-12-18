@@ -7,6 +7,7 @@ import '../state.dart';
 import '../theme.dart';
 import '../widgets/glass.dart';
 import 'adhkar.dart';
+import 'hadeeth.dart';
 import 'prayer.dart';
 import 'salawat.dart';
 import 'surahs.dart';
@@ -27,7 +28,11 @@ class HomeScreen extends StatelessWidget {
         children: [
           _Header(now: now),
           const SizedBox(height: 18),
-          _PrayerHero(area: state.prayerArea),
+          _PrayerHero(
+            area: state.prayerArea,
+            azanEnabled: state.azanEnabled,
+            preAlert: state.preAlert,
+          ),
           const SizedBox(height: 16),
           _LightCard(
             state: state,
@@ -71,6 +76,16 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 10),
+          GlassButton(
+            label: 'الأحاديث النبوية',
+            icon: Icons.auto_stories_outlined,
+            primary: false,
+            expand: true,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const HadeethScreen()),
+            ),
           ),
           const SizedBox(height: 24),
           SectionTitle(
@@ -120,9 +135,10 @@ class _Header extends StatelessWidget {
         ),
         GlassIconButton(
           icon: Icons.notifications_none_rounded,
-          tooltip: 'التنبيهات',
-          onTap: () =>
-              showGlassToast(context, 'مفيش تنبيهات جديدة — كل حاجة هادية.'),
+          tooltip: 'الأذان والتنبيهات',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const PrayerScreen()),
+          ),
         ),
       ],
     );
@@ -131,7 +147,13 @@ class _Header extends StatelessWidget {
 
 class _PrayerHero extends StatefulWidget {
   final EgyptArea area;
-  const _PrayerHero({required this.area});
+  final bool azanEnabled;
+  final bool preAlert;
+  const _PrayerHero({
+    required this.area,
+    required this.azanEnabled,
+    required this.preAlert,
+  });
 
   @override
   State<_PrayerHero> createState() => _PrayerHeroState();
@@ -238,14 +260,22 @@ class _PrayerHeroState extends State<_PrayerHero> {
                   runSpacing: 8,
                   children: [
                     _MiniTag(
-                      icon: reduce
-                          ? Icons.volume_up_rounded
-                          : Icons.graphic_eq_rounded,
-                      label: 'أذان مفعّل',
+                      icon: widget.azanEnabled
+                          ? (reduce
+                                ? Icons.volume_up_rounded
+                                : Icons.graphic_eq_rounded)
+                          : Icons.volume_off_rounded,
+                      label: widget.azanEnabled ? 'أذان مفعّل' : 'الأذان مقفول',
+                      active: widget.azanEnabled,
                     ),
-                    const _MiniTag(
-                      icon: Icons.vibration_rounded,
-                      label: 'اهتزاز',
+                    _MiniTag(
+                      icon: widget.preAlert
+                          ? Icons.notifications_active_outlined
+                          : Icons.notifications_off_outlined,
+                      label: widget.preAlert
+                          ? 'تنبيه قبل الصلاة'
+                          : 'التنبيه المبكر مقفول',
+                      active: widget.preAlert,
                     ),
                   ],
                 ),
@@ -261,21 +291,23 @@ class _PrayerHeroState extends State<_PrayerHero> {
 class _MiniTag extends StatelessWidget {
   final IconData icon;
   final String label;
-  const _MiniTag({required this.icon, required this.label});
+  final bool active;
+  const _MiniTag({required this.icon, required this.label, this.active = true});
 
   @override
   Widget build(BuildContext context) {
+    final accent = active ? AppColors.emerald : AppColors.textMuted;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
-        color: AppColors.emerald.withValues(alpha: 0.16),
-        border: Border.all(color: AppColors.emerald.withValues(alpha: 0.30)),
+        color: accent.withValues(alpha: active ? 0.16 : 0.08),
+        border: Border.all(color: accent.withValues(alpha: active ? 0.30 : 0.18)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: AppColors.emerald),
+          Icon(icon, size: 13, color: accent),
           const SizedBox(width: 5),
           Text(
             label,
@@ -495,7 +527,10 @@ class _NearestMosqueTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    mosque?.name ?? 'بنحدد أقرب جامع…',
+                    mosque?.name ??
+                        (state.mosques == null
+                            ? 'بنحدد أقرب جامع…'
+                            : 'مفيش جامع مسجّل في نطاق ٨٠ كم'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppText.body.copyWith(fontSize: 14.5),
@@ -503,7 +538,9 @@ class _NearestMosqueTile extends StatelessWidget {
                   const SizedBox(height: 1),
                   Text(
                     mosque == null
-                        ? 'استنى لحظة — بنحمّل المساجد.'
+                        ? (state.mosques == null
+                              ? 'استنى لحظة — بنحمّل المساجد.'
+                              : 'بيانات المساجد لمصر — اختار منطقتك من شاشة المساجد.') 
                         : [
                             distanceLabel(meters),
                             if (place.isNotEmpty) place,
@@ -557,8 +594,10 @@ class _QuickRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
         Expanded(
           child: _QuickTile(
             icon: Icons.favorite_rounded,
@@ -576,7 +615,11 @@ class _QuickRow extends StatelessWidget {
             value: state.nearestMosque != null
                 ? distanceLabel(state.nearestMosqueMeters.round())
                 : '—',
-            label: state.nearestMosque?.name ?? 'جارٍ التحميل…',
+            label:
+                state.nearestMosque?.name ??
+                (state.mosques == null
+                    ? 'جارٍ التحميل…'
+                    : 'مفيش جامع قريب'),
             onTap: onMosque,
           ),
         ),
@@ -591,7 +634,8 @@ class _QuickRow extends StatelessWidget {
             onTap: onKhatma,
           ),
         ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -619,9 +663,10 @@ class _QuickTile extends StatelessWidget {
       opacity: 0.075,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
       onTap: onTap,
-      child: SizedBox(
-        height: 92,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 92),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
@@ -633,7 +678,7 @@ class _QuickTile extends StatelessWidget {
               ),
               child: Icon(icon, size: 17, color: accent),
             ),
-            const Spacer(),
+            const SizedBox(height: 8),
             Text(
               value,
               maxLines: 1,
@@ -657,13 +702,49 @@ class _QuickTile extends StatelessWidget {
   }
 }
 
-class _PrayerList extends StatelessWidget {
+class _PrayerList extends StatefulWidget {
   final AppState state;
   const _PrayerList({required this.state});
 
   @override
+  State<_PrayerList> createState() => _PrayerListState();
+}
+
+class _PrayerListState extends State<_PrayerList> {
+  Timer? _timer;
+  DateTime _now = appNow();
+
+  @override
+  void initState() {
+    super.initState();
+    // القائمة تتحدث عند عبور وقت صلاة (شارة «القادمة» وإمكانية التعليم)
+    // مش الهيرو بس — فحص كل ثانية وإعادة رسم عند تغيّر الحالة فقط.
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final n = appNow();
+      if (_signature(n) != _signature(_now)) {
+        setState(() => _now = n);
+      }
+    });
+  }
+
+  String _signature(DateTime now) {
+    final prayers = buildTodayPrayers(now, widget.state.prayerArea);
+    final next = nextPrayer(prayers, now);
+    final passed = prayers.where((p) => !p.at.isAfter(now)).length;
+    return '${now.year}-${now.month}-${now.day}|${next.name}|$passed';
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final now = appNow();
+    final state = widget.state;
+    final now = _now;
     final prayers = buildTodayPrayers(now, state.prayerArea);
     final next = nextPrayer(prayers, now);
 
@@ -680,9 +761,31 @@ class _PrayerList extends StatelessWidget {
             _PrayerRow(
               prayer: prayers[i],
               done: state.completedPrayers.contains(prayers[i].name),
-              isNext: prayers[i].name == next.name,
+              isNext: isNextPrayerRow(prayers[i], next, now),
+              canMark: canMarkPrayerDone(
+                prayers[i],
+                now,
+                done: state.completedPrayers.contains(prayers[i].name),
+              ),
               onTap: prayers[i].isPrayer
-                  ? () => state.togglePrayer(prayers[i].name)
+                  ? () {
+                      final done = state.completedPrayers.contains(
+                        prayers[i].name,
+                      );
+                      if (!canMarkPrayerDone(
+                        prayers[i],
+                        appNow(),
+                        done: done,
+                      )) {
+                        showGlassToast(
+                          context,
+                          'لسه ما دخلش وقت ${prayers[i].name} — التعليم بعد الأذان.',
+                          icon: Icons.schedule_rounded,
+                        );
+                        return;
+                      }
+                      state.togglePrayer(prayers[i].name);
+                    }
                   : null,
             ),
           ],
@@ -696,12 +799,14 @@ class _PrayerRow extends StatelessWidget {
   final PrayerTime prayer;
   final bool done;
   final bool isNext;
+  final bool canMark;
   final VoidCallback? onTap;
 
   const _PrayerRow({
     required this.prayer,
     required this.done,
     required this.isNext,
+    this.canMark = true,
     this.onTap,
   });
 
@@ -731,7 +836,11 @@ class _PrayerRow extends StatelessWidget {
                 ),
               ),
               child: Icon(
-                done ? Icons.check_rounded : Icons.circle_outlined,
+                done
+                    ? Icons.check_rounded
+                    : canMark
+                    ? Icons.circle_outlined
+                    : Icons.schedule_rounded,
                 size: 14,
                 color: done ? AppColors.goldLight : AppColors.textMuted,
               ),

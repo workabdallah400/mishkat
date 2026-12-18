@@ -5,6 +5,48 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'aurora.dart';
 
+/// صياغة عدّ عربية سليمة حسب العدد: ١ مفرد، ٢ مثنى، ٣–١٠ جمع،
+/// و١١ فأكثر مفرد منصوب (تمييز). بترجع الرقم بالأرقام العربية + المعدود،
+/// إلا المفرد والمثنى فبيتقالوا من غير رقم («دقيقة» / «دقيقتين»).
+String arabicCount(
+  int n, {
+  required String one,
+  required String two,
+  required String few,
+  required String many,
+}) {
+  if (n == 1) return one;
+  if (n == 2) return two;
+  final digits = arabicDigits('$n');
+  if (n >= 3 && n <= 10) return '$digits $few';
+  return '$digits $many';
+}
+
+/// «٥ دقائق» / «١٥ دقيقة» / «دقيقة» / «دقيقتين».
+String arabicMinutes(int n) => arabicCount(
+  n,
+  one: 'دقيقة',
+  two: 'دقيقتين',
+  few: 'دقائق',
+  many: 'دقيقة',
+);
+
+/// «٧ أيام» / «٣٠ يومًا» / «يوم» / «يومين».
+String arabicDays(int n) =>
+    arabicCount(n, one: 'يوم', two: 'يومين', few: 'أيام', many: 'يومًا');
+
+/// «٥ آيات» / «٢٨٦ آية» / «آية» / «آيتين».
+String arabicAyat(int n) =>
+    arabicCount(n, one: 'آية', two: 'آيتين', few: 'آيات', many: 'آية');
+
+/// «٣ أذكار» / «٢٩٠ ذكرًا» / «ذكر» / «ذكرين».
+String arabicAdhkar(int n) =>
+    arabicCount(n, one: 'ذكر', two: 'ذكرين', few: 'أذكار', many: 'ذكرًا');
+
+/// «٣ أبواب» / «١٣٣ بابًا» / «باب» / «بابين».
+String arabicChapters(int n) =>
+    arabicCount(n, one: 'باب', two: 'بابين', few: 'أبواب', many: 'بابًا');
+
 /// لوحة زجاجية: blur + tint + حد متدرّج + لمعة داخلية.
 class GlassPanel extends StatelessWidget {
   final Widget child;
@@ -213,6 +255,14 @@ class GlassButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // onTap == null ⇒ زر معطّل: مظهر باهت واضح، من غير ضغط صامت مضلّل،
+    // وقارئ الشاشة بيسمعه «معطّل».
+    final enabled = onTap != null;
+    final fg = !enabled
+        ? AppColors.textMuted
+        : primary
+        ? AppColors.ink
+        : AppColors.textPrimary;
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -221,7 +271,11 @@ class GlassButton extends StatelessWidget {
           Icon(
             icon,
             size: 19,
-            color: primary ? AppColors.ink : AppColors.goldLight,
+            color: !enabled
+                ? AppColors.textMuted
+                : primary
+                ? AppColors.ink
+                : AppColors.goldLight,
           ),
           const SizedBox(width: 8),
         ],
@@ -230,10 +284,7 @@ class GlassButton extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppText.title.copyWith(
-              fontSize: 15.5,
-              color: primary ? AppColors.ink : AppColors.textPrimary,
-            ),
+            style: AppText.title.copyWith(fontSize: 15.5, color: fg),
           ),
         ),
       ],
@@ -245,18 +296,22 @@ class GlassButton extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 22),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
-        gradient: primary
+        gradient: primary && enabled
             ? const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [AppColors.goldLight, AppColors.gold],
               )
             : null,
-        color: primary ? null : Colors.white.withValues(alpha: 0.07),
-        border: primary
+        color: primary && enabled
             ? null
-            : Border.all(color: Colors.white.withValues(alpha: 0.16)),
-        boxShadow: primary
+            : Colors.white.withValues(alpha: enabled ? 0.07 : 0.03),
+        border: primary && enabled
+            ? null
+            : Border.all(
+                color: Colors.white.withValues(alpha: enabled ? 0.16 : 0.06),
+              ),
+        boxShadow: primary && enabled
             ? [
                 BoxShadow(
                   color: AppColors.gold.withValues(alpha: 0.30),
@@ -270,7 +325,20 @@ class GlassButton extends StatelessWidget {
     );
 
     if (expand) child = SizedBox(width: double.infinity, child: child);
-    return Pressable(onTap: onTap ?? () {}, child: child);
+    if (!enabled) {
+      return Semantics(
+        button: true,
+        enabled: false,
+        label: label,
+        child: ExcludeSemantics(child: Opacity(opacity: 0.55, child: child)),
+      );
+    }
+    return Semantics(
+      button: true,
+      enabled: true,
+      label: label,
+      child: ExcludeSemantics(child: Pressable(onTap: onTap!, child: child)),
+    );
   }
 }
 
@@ -290,20 +358,32 @@ class GlassIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final button = SizedBox(
+    final enabled = onTap != null;
+    Widget button = SizedBox(
       width: size,
       height: size,
       child: GlassPanel(
         radius: 16,
         blur: 18,
-        opacity: 0.07,
+        opacity: enabled ? 0.07 : 0.03,
         elevated: false,
         padding: EdgeInsets.zero,
         onTap: onTap,
         child: Center(
-          child: Icon(icon, size: 21, color: AppColors.textPrimary),
+          child: Icon(
+            icon,
+            size: 21,
+            color: enabled ? AppColors.textPrimary : AppColors.textMuted,
+          ),
         ),
       ),
+    );
+    if (!enabled) button = Opacity(opacity: 0.55, child: button);
+    button = Semantics(
+      button: true,
+      enabled: enabled,
+      label: tooltip,
+      child: ExcludeSemantics(child: button),
     );
     if (tooltip == null) return button;
     return Tooltip(message: tooltip!, child: button);
@@ -485,30 +565,42 @@ class GlassChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOut,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          color: selected
-              ? AppColors.gold.withValues(alpha: 0.18)
-              : Colors.white.withValues(alpha: 0.05),
-          border: Border.all(
-            color: selected
-                ? AppColors.gold.withValues(alpha: 0.55)
-                : Colors.white.withValues(alpha: 0.10),
-          ),
+    final enabled = onTap != null;
+    Widget chip = AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        color: selected && enabled
+            ? AppColors.gold.withValues(alpha: 0.18)
+            : Colors.white.withValues(alpha: enabled ? 0.05 : 0.03),
+        border: Border.all(
+          color: selected && enabled
+              ? AppColors.gold.withValues(alpha: 0.55)
+              : Colors.white.withValues(alpha: enabled ? 0.10 : 0.06),
         ),
-        child: Text(
-          label,
-          style: AppText.label.copyWith(
-            color: selected ? AppColors.goldLight : AppColors.textSecondary,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-          ),
+      ),
+      child: Text(
+        label,
+        style: AppText.label.copyWith(
+          color: !enabled
+              ? AppColors.textMuted
+              : selected
+              ? AppColors.goldLight
+              : AppColors.textSecondary,
+          fontWeight: selected && enabled ? FontWeight.w700 : FontWeight.w500,
         ),
+      ),
+    );
+    if (!enabled) chip = Opacity(opacity: 0.55, child: chip);
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      selected: selected && enabled,
+      label: label,
+      child: ExcludeSemantics(
+        child: GestureDetector(onTap: onTap, child: chip),
       ),
     );
   }
@@ -577,7 +669,7 @@ Future<T?> showGlassSheet<T>(BuildContext context, {required Widget child}) {
               ),
             ),
             const SizedBox(height: 18),
-            child,
+            Flexible(child: SingleChildScrollView(child: child)),
           ],
         ),
       ),

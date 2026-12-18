@@ -55,13 +55,15 @@ class SalawatScreen extends StatelessWidget {
               children: [
                 for (final m in [5, 15, 30, 60])
                   GlassChip(
-                    label: 'كل ${arabicDigits('$m')} دقيقة',
+                    label: 'كل ${arabicMinutes(m)}',
+                    // التذكير مقفول (الفترة صفر) ⇒ مفيش شريحة مختارة،
+                    // حتى لو آخر فترة محفوظة موجودة.
                     selected: state.salawatInterval == m,
                     onTap: () {
                       state.setInterval(m);
                       showGlassToast(
                         context,
-                        'التنبيه بقى كل ${arabicDigits('$m')} دقيقة.',
+                        'التنبيه بقى كل ${arabicMinutes(m)}.',
                       );
                     },
                   ),
@@ -95,7 +97,8 @@ class SalawatScreen extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'الصوت متوقف مؤقتًا لحد ٦ صباحًا — الإشعار لسه بيوصل.',
+                        'الصوت متوقف مؤقتًا من ${_hourLabel(state.quietStartHour)} '
+                        'لـ ${_hourLabel(state.quietEndHour)} — الإشعار لسه بيوصل.',
                         style: AppText.bodySoft.copyWith(fontSize: 12),
                       ),
                     ),
@@ -186,6 +189,8 @@ class SalawatScreen extends StatelessWidget {
                     height: 1,
                     color: Colors.white.withValues(alpha: 0.05),
                   ),
+                  // salawatCount هو عدّاد اليوم (بيتصفّر في الحالة مع تغيّر
+                  // اليوم) — العرض هنا بيقرأه زي ما هو.
                   GlassSettingRow(
                     title: 'عدّاد اليوم',
                     subtitle: 'بيتصفّر كل يوم الساعة ١٢ بالليل',

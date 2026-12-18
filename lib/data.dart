@@ -151,7 +151,8 @@ List<PrayerTime> buildTodayPrayers([DateTime? now, EgyptArea? area]) {
     longitude: area?.lon ?? defaultLongitude,
   );
   DateTime at(String key) {
-    final total = (hours[key]! * 60).round();
+    // تقريب لأعلى: الأذان ما يسبقش دخول الوقت بأجزاء من الثانية.
+    final total = (hours[key]! * 60).ceil();
     final hh = (total ~/ 60) % 24;
     final mm = total % 60;
     return DateTime(d.year, d.month, d.day, hh, mm);
@@ -172,7 +173,15 @@ PrayerTime nextPrayer(List<PrayerTime> prayers, DateTime now) {
     if (p.isPrayer && p.at.isAfter(now)) return p;
   }
   final fajr = prayers.firstWhere((p) => p.name == 'الفجر');
-  return PrayerTime(name: fajr.name, at: fajr.at.add(const Duration(days: 1)));
+  // يوم تقويمي، مش ٢٤ ساعة مطلقة — عشان التوقيت الصيفي ما يزحلقش الفجر.
+  final tomorrow = DateTime(
+    fajr.at.year,
+    fajr.at.month,
+    fajr.at.day + 1,
+    fajr.at.hour,
+    fajr.at.minute,
+  );
+  return PrayerTime(name: fajr.name, at: tomorrow);
 }
 
 PrayerTime? lastPrayer(List<PrayerTime> prayers, DateTime now) {
@@ -189,6 +198,9 @@ String timeLabel(DateTime t) {
   final suffix = h24 < 12 ? 'ص' : 'م';
   return '${arabicDigits('$h')}:${arabicDigits(pad2(t.minute))} $suffix';
 }
+
+/// دورة المسبحة: ٣٣ تسبيحة. ٠ = لسه مابدأتش، وبعد ٣٣ يرجع لـ ١.
+int nextTasbihCycle(int cycle) => cycle >= 33 ? 1 : cycle + 1;
 
 String countdownLabel(Duration d) {
   final h = d.inHours;

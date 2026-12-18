@@ -12,7 +12,10 @@ class KhatmaScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final percent = (state.khatmaProgress * 100).round();
-    final remaining = AppState.totalAyahs - state.ayahsDone;
+    final remaining = (AppState.totalAyahs - state.ayahsDone).clamp(
+      0,
+      AppState.totalAyahs,
+    );
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 132),
@@ -32,7 +35,7 @@ class KhatmaScreen extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'خطة ${arabicDigits('${state.khatmaDays}')} يوم · وردك اليوم ${arabicDigits('${state.dailyTarget}')} آية',
+            'خطة ${arabicDays(state.khatmaDays)} · وردك اليوم ${arabicAyat(state.dailyTarget)}',
             style: AppText.bodySoft.copyWith(fontSize: 13),
           ),
           const SizedBox(height: 22),
@@ -153,13 +156,13 @@ class KhatmaScreen extends StatelessWidget {
             children: [
               for (final d in [7, 15, 30, 60, 90])
                 GlassChip(
-                  label: '${arabicDigits('$d')} يوم',
+                  label: arabicDays(d),
                   selected: state.khatmaDays == d,
                   onTap: () {
                     state.setDays(d);
                     showGlassToast(
                       context,
-                      'خطتك اتظبطت على ${arabicDigits('$d')} يوم.',
+                      'خطتك اتظبطت على ${arabicDays(d)}.',
                     );
                   },
                 ),
@@ -176,17 +179,21 @@ class KhatmaScreen extends StatelessWidget {
               builder: (context, constraints) {
                 const gap = 8.0;
                 final cell = (constraints.maxWidth - gap * 6) / 7;
-                final doneDays = (state.dayNumber - 1).clamp(
+                // التقويم بيعتمد على الأوراد المكتملة فعليًا (مش رقم يوم محسوب
+                // من التقدّم)، فاليوم اللي خلص بياخد علامته، واللي بعده هو «اليوم».
+                final doneDays = state.completedWards.clamp(
                   0,
                   state.khatmaDays,
                 );
+                final currentDay = (doneDays + 1).clamp(1, state.khatmaDays);
+                final allDone = state.khatmaComplete || doneDays >= state.khatmaDays;
                 return Wrap(
                   spacing: gap,
                   runSpacing: gap,
                   children: List.generate(state.khatmaDays, (i) {
                     final day = i + 1;
-                    final done = day <= doneDays;
-                    final today = day == state.dayNumber;
+                    final done = state.khatmaComplete || day <= doneDays;
+                    final today = !allDone && day == currentDay;
                     return Container(
                       width: cell,
                       height: cell,
@@ -228,16 +235,38 @@ class KhatmaScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-          GlassButton(
-            label: 'تم ورد اليوم',
-            icon: Icons.check_circle_outline_rounded,
-            expand: true,
-            onTap: () {
-              HapticFeedback.mediumImpact();
-              state.completeDaily();
-              showGlassToast(context, 'تم ورد اليوم — بارك الله فيك.');
-            },
-          ),
+          if (state.khatmaComplete)
+            GlassButton(
+              label: 'ابدأ ختمة جديدة',
+              icon: Icons.refresh_rounded,
+              expand: true,
+              onTap: () {
+                HapticFeedback.mediumImpact();
+                state.startNewKhatma();
+                showGlassToast(
+                  context,
+                  'ختمة جديدة — ربنا يتقبّل منك ويبارك في وقتك.',
+                );
+              },
+            )
+          else
+            GlassButton(
+              label: 'تم ورد اليوم',
+              icon: Icons.check_circle_outline_rounded,
+              expand: true,
+              onTap: () {
+                HapticFeedback.mediumImpact();
+                if (state.completeDaily()) {
+                  showGlassToast(context, 'تم ورد اليوم — بارك الله فيك.');
+                } else {
+                  showGlassToast(
+                    context,
+                    'ورد النهارده اتسجّل بالفعل — كمّل بكرة بإذن الله.',
+                    icon: Icons.wb_sunny_outlined,
+                  );
+                }
+              },
+            ),
           const SizedBox(height: 14),
           GlassPanel(
             radius: 22,
@@ -254,7 +283,9 @@ class KhatmaScreen extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'لو فاتك يوم، الورد بيتوزّع تلقائيًا على باقي الأيام — بدون ضغط ولا لوم.',
+                    // الهدف اليومي ثابت فعلًا (إجمالي الآيات ÷ أيام الخطة)
+                    // ومش بيزيد لو فات يوم — النص بيقول الحقيقة دي.
+                    'لو فاتك يوم، وردك اليومي ثابت ومش هيزيد عليك — كمّل من مكانك بدون ضغط ولا لوم.',
                     style: AppText.bodySoft.copyWith(fontSize: 12),
                   ),
                 ),
@@ -440,7 +471,7 @@ void _showStartPicker(BuildContext context, AppState state) {
                   Navigator.pop(ctx);
                   showGlassToast(
                     context,
-                    'تم التحديث: ${quran.surahNames[selectedSurah - 1]} (${arabicDigits('$selectedAyah')}) · ${arabicDigits('$customDays')} يوم.',
+                    'تم التحديث: ${quran.surahNames[selectedSurah - 1]} (${arabicDigits('$selectedAyah')}) · ${arabicDays(customDays)}.',
                   );
                 },
               ),

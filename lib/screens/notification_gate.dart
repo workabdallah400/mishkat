@@ -44,6 +44,9 @@ class _NotificationGateState extends State<NotificationGate>
   bool _enabled = true;
   bool _checking = true;
   bool _unknown = false;
+
+  /// أول فحص خلص (أو فشل) — بعده بنحدّث الحالة في مكانها بدون شاشة تحميل.
+  bool _didFirstCheck = false;
   Map<String, dynamic> _status = const {};
   Timer? _guard;
   int _seq = 0;
@@ -76,17 +79,21 @@ class _NotificationGateState extends State<NotificationGate>
   Future<void> _check() async {
     if (!_isAndroid) return;
     final seq = ++_seq;
+    final first = !_didFirstCheck;
     _guard?.cancel();
     // لو القناة الأصلية ما ردّتش في ٣ ثوانٍ، ندخل التطبيق بدل ما نعلّق.
     _guard = Timer(_timeout, () {
       if (!mounted || seq != _seq || !_checking) return;
       setState(() {
         _checking = false;
+        _didFirstCheck = true;
         _unknown = true;
         _enabled = true;
       });
     });
-    if (!_checking || _unknown) {
+    // شاشة التحميل في أول فحص فقط. إعادة الفحص (عند العودة للتطبيق) بتحدّث
+    // الحالة في مكانها — وchild بيفضل مركّب، فلا تضيع التبويبات/التمرير.
+    if (first && !_checking) {
       setState(() {
         _checking = true;
         _unknown = false;
@@ -103,6 +110,7 @@ class _NotificationGateState extends State<NotificationGate>
     final known = status.containsKey('enabled');
     setState(() {
       _checking = false;
+      _didFirstCheck = true;
       _unknown = !known;
       _status = status;
       _enabled = known ? status['enabled'] == true : true;
@@ -117,7 +125,7 @@ class _NotificationGateState extends State<NotificationGate>
   @override
   Widget build(BuildContext context) {
     if (!_isAndroid) return widget.child;
-    if (_checking && !_unknown) {
+    if (!_didFirstCheck && _checking && !_unknown) {
       return const Scaffold(
         backgroundColor: Colors.transparent,
         body: AuroraBackground(

@@ -82,9 +82,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     onPageChanged: (i) => setState(() => _index = i),
                     itemBuilder: (context, i) {
                       final page = _pages[i];
-                      return Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
+                      return LayoutBuilder(
+                        builder: (context, constraints) =>
+                            SingleChildScrollView(
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: constraints.maxHeight,
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
                           _PulseIcon(icon: page.icon, index: i),
                           const SizedBox(height: 40),
                           Text(
@@ -104,7 +111,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               ),
                             ),
                           ),
-                        ],
+                                  ],
+                                ),
+                              ),
+                            ),
                       );
                     },
                   ),

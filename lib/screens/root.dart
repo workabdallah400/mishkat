@@ -55,6 +55,10 @@ class _RootShellState extends State<RootShell>
       context,
       child: StartupPermissionsSheet(state: state),
     );
+    // لو اتقفلت بالسحب أو زر الرجوع برضه نسجّلها كعرضت — عشان ما تظهرش
+    // مع كل تشغيل.
+    if (!mounted) return;
+    state.markPermissionsAsked();
   }
 
   @override
@@ -79,7 +83,15 @@ class _RootShellState extends State<RootShell>
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    return Scaffold(
+    // رجوع أندرويد من أي تبويب غير الرئيسية يرجع للرئيسية بدل قفل
+    // التطبيق؛ ومن الرئيسية الرجوع بيقفل عادي. الشاشات المدفوعة فوق
+    // الجذر (مواقيت/قبلة…) رجوعها بيقفلها هي الأول كالمعتاد.
+    return PopScope(
+      canPop: _index == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _index != 0) _go(0);
+      },
+      child: Scaffold(
       backgroundColor: Colors.transparent,
       body: AuroraBackground(
         animate: state.glassMotion,
@@ -124,6 +136,7 @@ class _RootShellState extends State<RootShell>
             ),
           ],
         ),
+      ),
       ),
     );
   }

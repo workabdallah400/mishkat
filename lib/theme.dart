@@ -42,7 +42,6 @@ class AppText {
     fontSize: 34,
     height: 1.18,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.6,
     color: AppColors.textPrimary,
   );
   static const headline = TextStyle(
@@ -51,7 +50,6 @@ class AppText {
     fontSize: 26,
     height: 1.3,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.3,
     color: AppColors.textPrimary,
   );
   static const title = TextStyle(

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../adhan_cues.dart';
 import '../notifications.dart';
@@ -28,6 +29,14 @@ class _AdhanScreenState extends State<AdhanScreen> {
   int _positionMs = 0;
   String? _phrase;
   AdhanCueTable _cues = const AdhanCueTable(<AdhanCue>[]);
+  int _fails = 0;
+
+  bool get _stale => _fails >= 5;
+
+  void _markFail() {
+    _fails++;
+    if (_fails == 5 && mounted) setState(() {});
+  }
 
   @override
   void initState() {
@@ -40,6 +49,13 @@ class _AdhanScreenState extends State<AdhanScreen> {
   void dispose() {
     _timer?.cancel();
     _timer = null;
+    // إلغاء وضع فوق القفل/إبقاء الشاشة صاحية عند إغلاق شاشة الأذان
+    // (م٢) — القناة والطريقة موجودتان في MainActivity بنفس الاسم.
+    unawaited(
+      const MethodChannel('mishkat/navigation')
+          .invokeMethod<bool>('clearLockScreen')
+          .catchError((_) => false),
+    );
     super.dispose();
   }
 
@@ -49,9 +65,18 @@ class _AdhanScreenState extends State<AdhanScreen> {
     try {
       state = await NotificationService.adhanState();
     } catch (_) {
+      _markFail();
       return;
     }
-    if (!mounted || state.isEmpty) return;
+    if (!mounted) return;
+    if (state.isEmpty) {
+      _markFail();
+      return;
+    }
+    if (_fails > 0) {
+      _fails = 0;
+      if (mounted) setState(() {});
+    }
 
     final bool playing = state['playing'] == true;
     final int position = (state['positionMs'] as num?)?.toInt() ?? 0;
@@ -113,6 +138,36 @@ class _AdhanScreenState extends State<AdhanScreen> {
                 _header(),
                 const SizedBox(height: 14),
                 Expanded(child: _phraseCard()),
+                if (_stale) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'تعذّر قراءة حالة الأذان من النظام.',
+                          style: AppText.label.copyWith(
+                            fontSize: 11,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          _fails = 0;
+                          setState(() {});
+                          _pull();
+                        },
+                        child: Text(
+                          'إعادة المحاولة',
+                          style: AppText.label.copyWith(
+                            fontSize: 11,
+                            color: AppColors.goldLight,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 14),
                 _buttons(),
               ],

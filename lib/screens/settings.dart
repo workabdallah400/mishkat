@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../notifications.dart';
 import '../state.dart';
+import '../store.dart';
 import '../theme.dart';
 import '../widgets/glass.dart';
 import '../widgets/prayer_area_sheet.dart';
@@ -84,8 +85,8 @@ class SettingsScreen extends StatelessWidget {
         content: Text(
           '• الختمة والعدّادات والإعدادات محفوظة على جهازك وحده.\n'
           '• موقعك يُستخدم لحظة عرض أقرب جامع، ولا يُخزَّن ولا يُرسَل.\n'
-          '• الإنترنت لعرض الخريطة فقط عند فتح الخريطة الأونلاين، ويمكن تعطيلها.\n'
-          '• لا إعلانات، لا تحليلات، لا حساب، لا سيرفر.',
+          '• الإنترنت بيُستخدم في حاجتين بس وبطلبك: بلاطات الخريطة عند فتح الخريطة الأونلاين (ويمكن تعطيلها)، وتنزيل/تشغيل تلاوة الآية من everyayah.com عند طلب الاستماع.\n'
+          '• لا حسابات، لا تتبّع، لا تحليلات، لا إعلانات.',
           style: AppText.bodySoft.copyWith(height: 1.7),
         ),
         actions: [
@@ -121,6 +122,53 @@ class SettingsScreen extends StatelessWidget {
             style: AppText.bodySoft.copyWith(fontSize: 13),
           ),
           const SizedBox(height: 22),
+          if (state.dataWriteProtected) ...[
+            SectionTitle(title: 'حماية البيانات'),
+            GlassPanel(
+              radius: 24,
+              blur: 20,
+              opacity: 0.055,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              child: Column(
+                children: [
+                  const GlassSettingRow(
+                    title: 'بياناتك الأصلية محمية',
+                    subtitle:
+                        'التحميل فشل أو البيانات تالفة، فالحفظ مؤقتًا في مكان منفصل ومش بيكتب فوق الأصل. استورد نسخة احتياطية، أو انسخ النص التالف، أو اعتمد البيانات الحالية.',
+                    icon: Icons.shield_outlined,
+                    trailing: Icon(
+                      Icons.warning_amber_rounded,
+                      size: 18,
+                      color: AppColors.danger,
+                    ),
+                  ),
+                  if (state.corruptDataRaw != null) ...[
+                    Divider(
+                      height: 1,
+                      color: Colors.white.withValues(alpha: 0.05),
+                    ),
+                    GlassSettingRow(
+                      title: 'نسخ النص التالف للاسترجاع',
+                      subtitle: 'ينسخه ويفتح المشاركة عشان تحفظه بره التطبيق',
+                      icon: Icons.content_copy_rounded,
+                      onTap: () => _copyCorruptData(context, state),
+                    ),
+                  ],
+                  Divider(
+                    height: 1,
+                    color: Colors.white.withValues(alpha: 0.05),
+                  ),
+                  GlassSettingRow(
+                    title: 'اعتماد البيانات الحالية',
+                    subtitle: 'ينهي الحماية ويخلي اللي شايفه دلوقتي هو الأساسي',
+                    icon: Icons.check_circle_outline_rounded,
+                    onTap: () => _confirmAcceptCurrent(context, state),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+          ],
           SectionTitle(title: 'التجربة'),
           GlassPanel(
             radius: 24,
@@ -152,7 +200,7 @@ class SettingsScreen extends StatelessWidget {
                   ],
                 ),
                 Slider(
-                  value: state.textScale,
+                  value: state.textScale.clamp(0.9, 1.3),
                   min: 0.9,
                   max: 1.3,
                   divisions: 4,
@@ -262,16 +310,18 @@ class SettingsScreen extends StatelessWidget {
                 Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
                 GlassSwitchRow(
                   title: 'الصلاة على النبي ﷺ',
-                  subtitle:
-                      'كل ${arabicDigits('${state.salawatInterval}')} دقيقة',
+                  subtitle: state.salawatInterval > 0
+                      ? 'كل ${arabicMinutes(state.salawatInterval)}'
+                      : 'متوقف — آخر فترة ${arabicMinutes(state.salawatLastInterval)}',
                   icon: Icons.favorite_rounded,
                   value: state.salawatInterval > 0,
                   onChanged: (v) {
-                    state.setInterval(v ? 5 : 0);
+                    final minutes = v ? state.salawatLastInterval : 0;
+                    state.setInterval(minutes);
                     showGlassToast(
                       context,
                       v
-                          ? 'التنبيه اتفعّل — كل ٥ دقايق، ومعاه صوت.'
+                          ? 'التنبيه اتفعّل — كل ${arabicMinutes(minutes)}، ومعاه صوت.'
                           : 'التنبيه اتوقف.',
                     );
                   },
@@ -358,7 +408,7 @@ class SettingsScreen extends StatelessWidget {
                 GlassSettingRow(
                   title: 'التشغيل التلقائي',
                   subtitle:
-                      'شاومي/أوبو: اسمح بالبدء التلقائي من إعدادات الشركة',
+                      'شاومي/HyperOS: «التشغيل التلقائي» + قفل التطبيق في «الأخيرة» + بلا قيود بطارية',
                   icon: Icons.restart_alt_rounded,
                   trailing: const Icon(
                     Icons.chevron_left_rounded,
@@ -415,7 +465,7 @@ class SettingsScreen extends StatelessWidget {
                 Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
                 GlassSwitchRow(
                   title: 'الخريطة الأونلاين',
-                  subtitle: 'الاتصال الوحيد: عرض الخريطة (Esri/OpenStreetMap) — اقفلها لأوفلاين كامل',
+                  subtitle: 'مطفية افتراضياً — فعّلها لعرض بلاطات الخريطة (Esri/OSM) أونلاين',
                   icon: Icons.map_outlined,
                   value: state.onlineMap,
                   onChanged: state.toggleOnlineMap,
@@ -569,11 +619,13 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
     if (confirmed == true) {
-      state.resetAll();
+      await state.resetAll();
       if (context.mounted) {
         showGlassToast(
           context,
-          'كل البيانات اتمسحت من جهازك.',
+          state.dataWriteProtected
+              ? 'البيانات اتصفّرت، لكن وضع الحماية لسه شغّال والحفظ في مكان منفصل.'
+              : 'كل البيانات اتمسحت من جهازك.',
           icon: Icons.delete_outline_rounded,
         );
       }
@@ -617,15 +669,106 @@ class SettingsScreen extends StatelessWidget {
   }
 
   Future<void> _exportBackup(BuildContext context, AppState state) async {
-    final raw = jsonEncode(state.toJson());
-    await Clipboard.setData(ClipboardData(text: raw));
+    final raw = jsonEncode(state.toBackupJson());
+    var copied = false;
     try {
-      await const MethodChannel('mishkat/store')
-          .invokeMethod('shareBackup', {'json': raw});
-    } catch (_) {}
-    if (context.mounted) {
-      showGlassToast(context, 'تم نسخ وحفظ بيانات النسخة الاحتياطية.');
+      await Clipboard.setData(ClipboardData(text: raw));
+      copied = true;
+    } catch (_) {
+      copied = false;
     }
+    // نتيجة الطبقة الأصلية بتتفحص فعليًا: true معناها قائمة المشاركة
+    // اتفتحت بس — الحفظ بيتم لما المستخدم يختار وجهة، فمفيش إعلان
+    // نجاح حفظ قبل اختياره.
+    final shareOpened = await Store.shareBackup(raw);
+    if (!context.mounted) return;
+    if (shareOpened) {
+      showGlassToast(
+        context,
+        copied
+            ? 'اختر مكان حفظ النسخة من القائمة — وهي منسوخة كمان في الحافظة.'
+            : 'اختر مكان حفظ النسخة الاحتياطية من القائمة.',
+      );
+    } else if (copied) {
+      showGlassToast(
+        context,
+        'تعذّر فتح المشاركة، لكن النسخة منسوخة في الحافظة — الصقها في مكان آمن.',
+        icon: Icons.content_copy_rounded,
+      );
+    } else {
+      showGlassToast(
+        context,
+        'تعذّر تجهيز النسخة الاحتياطية — بياناتك لم تتغيّر، جرّب تاني.',
+        icon: Icons.error_outline_rounded,
+      );
+    }
+  }
+
+  Future<void> _copyCorruptData(BuildContext context, AppState state) async {
+    final raw = state.corruptDataRaw;
+    if (raw == null || raw.isEmpty) return;
+    var copied = false;
+    try {
+      await Clipboard.setData(ClipboardData(text: raw));
+      copied = true;
+    } catch (_) {
+      copied = false;
+    }
+    final shareOpened = await Store.shareBackup(raw);
+    if (!context.mounted) return;
+    showGlassToast(
+      context,
+      shareOpened
+          ? 'اختر مكان حفظ النص التالف من القائمة${copied ? ' — وهو منسوخ كمان في الحافظة' : ''}.'
+          : copied
+          ? 'النص التالف منسوخ في الحافظة — الصقه في مكان آمن.'
+          : 'تعذّر نسخ النص التالف — جرّب تاني.',
+      icon: Icons.content_copy_rounded,
+    );
+  }
+
+  Future<void> _confirmAcceptCurrent(
+    BuildContext context,
+    AppState state,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.night,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: Text('اعتماد البيانات الحالية؟', style: AppText.title),
+        content: Text(
+          'هيتنهي وضع الحماية، والبيانات اللي شايفها دلوقتي هتبقى هي الأساس وتتحفظ فوق الأصل. النص التالف المحفوظ هيتشال. لو عندك نسخة احتياطية، الاستيراد أأمن.',
+          style: AppText.bodySoft,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(
+              'إلغاء',
+              style: AppText.label.copyWith(color: AppColors.textSecondary),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(
+              'اعتمد الحالية',
+              style: AppText.label.copyWith(color: AppColors.gold),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final ok = await state.acceptCurrentDataAsMain();
+    if (!context.mounted) return;
+    showGlassToast(
+      context,
+      ok
+          ? 'تم اعتماد البيانات الحالية وإنهاء الحماية.'
+          : 'لسه وضع الحماية شغّال — بياناتك الأصلية ما اتلمستش.',
+      icon: ok ? Icons.check_circle_outline_rounded : Icons.error_outline_rounded,
+    );
   }
 
   Future<void> _importBackup(BuildContext context, AppState state) async {
@@ -665,22 +808,73 @@ class SettingsScreen extends StatelessWidget {
             label: 'استرجاع البيانات',
             icon: Icons.restore_rounded,
             expand: true,
-            onTap: () {
+            onTap: () async {
+              Map<String, dynamic>? decoded;
               try {
-                final decoded = jsonDecode(input.trim());
-                if (decoded is! Map<String, dynamic>) {
-                  throw const FormatException('invalid');
-                }
-                state.restoreFromJson(decoded);
-                Navigator.pop(context);
-                showGlassToast(context, 'تم استرجاع النسخة الاحتياطية بنجاح.');
+                final parsed = jsonDecode(input.trim());
+                if (parsed is Map<String, dynamic>) decoded = parsed;
               } catch (_) {
+                decoded = null;
+              }
+              // أي JSON مش نسخة صالحة (حتى {}) بيترفض من غير ما يلمس
+              // البيانات الحالية.
+              if (decoded == null ||
+                  AppState.validateBackup(decoded) == null) {
                 showGlassToast(
                   context,
-                  'النص غير صالح — تأكد من لصق النسخة كاملة.',
+                  'النص ده مش نسخة احتياطية صالحة من مِشكاة — بياناتك الحالية ما اتغيّرتش.',
                   icon: Icons.error_outline_rounded,
                 );
+                return;
               }
+              final backup = decoded;
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  backgroundColor: AppColors.night,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                  title: Text('استبدال البيانات الحالية؟', style: AppText.title),
+                  content: Text(
+                    'النسخة المستوردة هتحل محل تقدمك وإعداداتك الحالية بالكامل. مفيش رجوع بعد التأكيد.',
+                    style: AppText.bodySoft,
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: Text(
+                        'إلغاء',
+                        style: AppText.label.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: Text(
+                        'استبدل واسترجع',
+                        style: AppText.label.copyWith(color: AppColors.gold),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmed != true || !context.mounted) return;
+              final ok = await state.restoreFromJson(backup);
+              if (!context.mounted) return;
+              if (ok) Navigator.pop(context);
+              showGlassToast(
+                context,
+                ok && state.dataWriteProtected
+                    ? 'تم الاسترجاع، لكن وضع الحماية لسه شغّال والحفظ في مكان منفصل.'
+                    : ok
+                    ? 'تم استرجاع النسخة الاحتياطية بنجاح.'
+                    : 'النسخة غير صالحة — بياناتك الحالية ما اتغيّرتش.',
+                icon: ok
+                    ? Icons.check_circle_outline_rounded
+                    : Icons.error_outline_rounded,
+              );
             },
           ),
         ],

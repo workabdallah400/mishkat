@@ -171,12 +171,39 @@ class _StartupPermissionsSheetState extends State<StartupPermissionsSheet>
           onTap: NotificationService.requestIgnoreBattery,
         ),
         _PermissionRow(
+          label: 'التشغيل التلقائي (شاومي/HyperOS)',
+          subtitle: 'اسمح للتطبيق يرجع لوحده بعد ما تشيله من «الأخيرة»',
+          icon: Icons.restart_alt_rounded,
+          on: null,
+          onTap: NotificationService.openAutostartSettings,
+        ),
+        _PermissionRow(
           label: 'الموقع',
           subtitle: 'لعرض أقرب جامع ليك — مش بيتخزّن ولا بيتشارك',
           icon: Icons.my_location_rounded,
           on: _location,
           actionLabel: 'سماح',
           onTap: _askLocation,
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            color: AppColors.gold.withValues(alpha: 0.07),
+            border: Border.all(color: AppColors.gold.withValues(alpha: 0.18)),
+          ),
+          child: Text(
+            'على شاومي/HyperOS مهم كمان: فعّل «التشغيل التلقائي»، واختار '
+            '«توفير البطارية» ← «بلا قيود»، واقفل التطبيق في شاشة التطبيقات '
+            'الأخيرة (اسحبه لتحت واضغط القفل 🔒). لو فعّلت «توفير الطاقة '
+            'الفائق» النظام بيمنع التنبيهات كلها — اقفله أو استثني مِشكاة.',
+            style: AppText.label.copyWith(
+              fontSize: 10.5,
+              height: 1.6,
+              color: AppColors.textSecondary,
+            ),
+          ),
         ),
         const SizedBox(height: 14),
         GlassButton(
