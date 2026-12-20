@@ -1,0 +1,45 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mishkat/mosques.dart';
+import 'package:mishkat/screens/mosque.dart';
+import 'package:mishkat/state.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late MosqueIndex index;
+
+  setUpAll(() async {
+    index = await MosqueIndex.load();
+  });
+
+  testWidgets('قائمة أقرب جامع تتحدث تلقائيًا عند وصول الفهرس', (tester) async {
+    final state = AppState();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppScope(
+          state: state,
+          child: const MosqueScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    // الفهرس لسه مش جاي — حالة تحميل صريحة، مش «مفيش مساجد».
+    expect(find.textContaining('بنحمّل فهرس المساجد'), findsWidgets);
+    expect(find.textContaining('مفيش مساجد مسجّلة قريبة'), findsNothing); 
+
+    state.attachMosques(index);
+
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // بدون أي ضغطة من المستخدم القائمة اتملّت.
+    expect(
+      find.textContaining('مفيش مساجد مسجّلة قريبة'),
+      findsNothing,
+    );
+  });
+}

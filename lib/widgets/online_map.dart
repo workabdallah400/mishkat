@@ -34,6 +34,12 @@ class MosqueMapView extends StatefulWidget {
 class _MosqueMapViewState extends State<MosqueMapView> {
   MethodChannel? _channel;
 
+  /// آخر تحديث مطلوب — بيتحفظ لو الـPlatformView لسه ما اتعملش،
+  /// وبيتطبّق أول ما يجهز بدل ما يضيع.
+  Map<String, Object>? _pending;
+  bool _failed = false;
+  int _viewGeneration = 0;
+
   Map<String, Object> get _params => <String, Object>{
     'lat': widget.lat,
     'lon': widget.lon,
@@ -45,9 +51,25 @@ class _MosqueMapViewState extends State<MosqueMapView> {
   static String _signature(List<Map<String, Object>> list) =>
       list.map((m) => '${m['n']}|${m['la']}|${m['lo']}|${m['sel']}').join('~');
 
-  void _push() {
-    _channel?.invokeMethod<void>('setData', _params);
+  Future<void> _push() async {
+    _pending = _params;
+    final channel = _channel;
+    if (channel == null) return;
+    try {
+      await channel.invokeMethod<void>('setData', _pending);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
   }
+
+  void _retry() {
+    setState(() {
+      _failed = false;
+      _channel = null;
+      _pending = _params;
+      _viewGeneration++;
+    });
+  } 
 
   /// يرد على طلب الخريطة: «إيه المساجد داخل الحدود المعروضة؟»
   Future<void> _onViewport(MethodCall call) async {
@@ -76,7 +98,11 @@ class _MosqueMapViewState extends State<MosqueMapView> {
       for (final m in found)
         {'n': m.name, 'la': m.lat, 'lo': m.lon, 'a': m.area},
     ];
-    await _channel?.invokeMethod<void>('setViewport', payload);
+    try {
+      await _channel?.invokeMethod<void>('setViewport', payload);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    } 
   }
 
   @override
@@ -94,18 +120,49 @@ class _MosqueMapViewState extends State<MosqueMapView> {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return widget.fallback;
     }
+    if (_failed) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          widget.fallback,
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 14,
+            child: Center(
+              child: TextButton.icon(
+                onPressed: _retry,
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: const Text('إعادة محاولة الخريطة'),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return AndroidView(
+      key: ValueKey<int>(_viewGeneration),
       viewType: 'mishkat/map',
-      creationParams: _params,
+      creationParams: _pending ?? _params,
       creationParamsCodec: const StandardMessageCodec(),
       onPlatformViewCreated: (id) {
         final channel = MethodChannel('mishkat/map_$id');
         channel.setMethodCallHandler((call) async {
           if (call.method == 'viewport') {
             await _onViewport(call);
+          } else if (call.method == 'mapError' || call.method == 'error') {
+            // فشل صفحة الخريطة نفسها (mainFrame) بس هو اللي يعرض
+            // البديل؛ فشل بلاطة واحدة ما يوقعش الخريطة كلها.
+            final args = call.arguments;
+            final mainFrame = args is Map ? args['mainFrame'] : null;
+            if (mainFrame != false && mounted) {
+              setState(() => _failed = true);
+            }
           }
         });
         _channel = channel;
+        // طبّق آخر تحديث وصل قبل جاهزية الـPlatformView.
+        _push();
       },
       // نسلّم كل اللمسات للخريطة: سحب وتكبير/تصغير بالصوابع يشتغلوا
       // بدل ما الـSingleChildScrollView يخطف السحب العمودي.

@@ -23,15 +23,57 @@ class _QiblaScreenState extends State<QiblaScreen> {
   double? _heading;
   String? _error;
 
+  /// دقة المستشعر لو الجسر بعتها (٠–٣ زي SensorManager) — null يعني
+  /// الجسر الحالي بيبعت الاتجاه بس، فما ندّعيش دقة مش معروفة.
+  int? _accuracy;
+
+  /// هل الاتجاه مصحّح للشمال الحقيقي بالانحراف المغناطيسي؟
+  /// null = الجسر ما بعتش المعلومة (رقم قديم) فما ندّعيش تصحيح.
+  bool? _declinationApplied;
+
+  /// تقدير خطأ الاتجاه بالدرجات لو المستشعر بعتّه.
+  double? _headingAccuracyDeg;
+
   @override
   void initState() {
     super.initState();
+    _subscribe();
+  }
+
+  /// الاشتراك في مستشعر البوصلة — بيتنادى عند الفتح وعند «إعادة المحاولة».
+  void _subscribe() {
+    _sub?.cancel();
     _sub = _channel.receiveBroadcastStream().listen(
       (event) {
         if (!mounted) return;
         if (event is num) {
+          // صيغة قديمة دفاعية: رقم الاتجاه بس.
           setState(() {
             _heading = event.toDouble();
+            _accuracy = null;
+            _declinationApplied = null;
+            _headingAccuracyDeg = null;
+            _error = null;
+          });
+        } else if (event is Map) {
+          // صيغة الجسر الحالية: {heading, magneticHeading, accuracy,
+          // headingAccuracyDeg, declination, declinationApplied}.
+          final rawHeading =
+              event['heading'] ?? event['deg'] ?? event['azimuth'];
+          final heading = rawHeading is num ? rawHeading : null;
+          final rawAccuracy = event['accuracy'];
+          final accuracy = rawAccuracy is num ? rawAccuracy : null;
+          final rawHeadingAccuracy = event['headingAccuracyDeg'];
+          if (heading == null) return;
+          setState(() {
+            _heading = heading.toDouble();
+            _accuracy = accuracy?.toInt();
+            _declinationApplied = event['declinationApplied'] is bool
+                ? event['declinationApplied'] as bool
+                : null;
+            _headingAccuracyDeg = rawHeadingAccuracy is num
+                ? rawHeadingAccuracy.toDouble()
+                : null;
             _error = null;
           });
         }
@@ -41,6 +83,17 @@ class _QiblaScreenState extends State<QiblaScreen> {
         setState(() => _error = 'مستشعر البوصلة غير متاح على هذا الجهاز.');
       },
     );
+  }
+
+  void _retry() {
+    setState(() {
+      _error = null;
+      _heading = null;
+      _accuracy = null;
+      _declinationApplied = null;
+      _headingAccuracyDeg = null;
+    });
+    _subscribe();
   }
 
   @override
@@ -62,6 +115,25 @@ class _QiblaScreenState extends State<QiblaScreen> {
     return (brng + 360.0) % 360.0;
   }
 
+  String get _accuracyLabel {
+    final deg = _headingAccuracyDeg;
+    final degSuffix = (deg != null && deg.isFinite && deg > 0)
+        ? ' (هامش خطأ حوالي ${arabicDigits('${deg.round()}')}°)'
+        : '';
+    switch (_accuracy) {
+      case 3:
+        return 'دقة البوصلة عالية$degSuffix';
+      case 2:
+        return 'دقة البوصلة متوسطة — المعايرة تحسّنها$degSuffix';
+      case 1:
+        return 'دقة البوصلة منخفضة — حرّك الموبايل في شكل ٨ للمعايرة$degSuffix';
+      case 0:
+        return 'البوصلة غير موثوقة دلوقتي — حرّك الموبايل في شكل ٨ للمعايرة$degSuffix';
+      default:
+        return 'للمعايرة: حرّك الموبايل في شكل ٨ بعيدًا عن المعادن والمغناطيس$degSuffix';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -77,10 +149,16 @@ class _QiblaScreenState extends State<QiblaScreen> {
 
     return GlassPage(
       title: 'اتجاه القبلة',
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-        child: Column(
-          children: [
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: (constraints.maxHeight - 40).clamp(0.0, 10000.0),
+            ),
+            child: IntrinsicHeight(
+              child: Column(
+                children: [
             GlassPanel(
               radius: 22,
               blur: 18,
@@ -112,10 +190,22 @@ class _QiblaScreenState extends State<QiblaScreen> {
                 blur: 20,
                 opacity: 0.07,
                 padding: const EdgeInsets.all(20),
-                child: Text(
-                  _error!,
-                  textAlign: TextAlign.center,
-                  style: AppText.bodySoft,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: AppText.bodySoft,
+                    ),
+                    const SizedBox(height: 14),
+                    GlassButton(
+                      label: 'إعادة المحاولة',
+                      icon: Icons.refresh_rounded,
+                      primary: false,
+                      onTap: _retry,
+                    ),
+                  ],
                 ),
               )
             else
@@ -171,13 +261,33 @@ class _QiblaScreenState extends State<QiblaScreen> {
             ),
             const Spacer(),
             Text(
-              'احرص على إبعاد الهاتف عن المعادن والمغناطيس لدقة أعلى.',
+              _accuracyLabel,
+              textAlign: TextAlign.center,
+              style: AppText.label.copyWith(
+                fontSize: 11,
+                color: (_accuracy != null && _accuracy! <= 1)
+                    ? AppColors.goldLight
+                    : AppColors.textMuted,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _declinationApplied == true
+                  ? 'الاتجاه مصحّح للشمال الحقيقي بالانحراف المغناطيسي '
+                        'حسب آخر موقع معروف، ولسه تقريبي حسب دقة المستشعر.'
+                  : 'البوصلة مغناطيسية ومش مصحّحة للانحراف المغناطيسي '
+                        '(في مصر حوالي ٤–٥ درجات) لعدم توفر موقع حديث، '
+                        'فالاتجاه تقريبي.',
+              textAlign: TextAlign.center,
               style: AppText.label.copyWith(
                 fontSize: 11,
                 color: AppColors.textMuted,
               ),
             ),
-          ],
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

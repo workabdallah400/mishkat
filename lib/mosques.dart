@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
+
+import 'quran.dart';
 
 /// جامع حقيقي من بيانات مفتوحة (بيانات أوفلاين).
 class MosquePlace {
@@ -45,23 +47,50 @@ double haversineMeters(double lat1, double lon1, double lat2, double lon2) {
 }
 
 /// تحليل JSON في isolate منفصل حتى لا يبطئ الإقلاع.
+///
+/// صف واحد بايظ (قصير، نوع غلط، إحداثيات بره المدى) بيتخطّى لوحده بدل
+/// ما يوقّع الفهرس كله — باقي المساجد تفضل شغّالة.
 List<MosquePlace> _parseMosques(String raw) {
-  final doc = json.decode(raw) as Map<String, dynamic>;
-  final list = (doc['places'] as List<dynamic>? ?? const [])
-      .whereType<List<dynamic>>()
-      .map((row) {
-        return MosquePlace(
-          name: (row[0] as String?)?.trim() ?? 'مسجد',
-          lat: (row[1] as num).toDouble(),
-          lon: (row[2] as num).toDouble(),
-          area: (row.length > 3 ? row[3] as String? : null) ?? '',
-          city: (row.length > 4 ? row[4] as String? : null) ?? '',
-          gov: (row.length > 5 ? row[5] as String? : null) ?? '',
-        );
-      })
-      .toList(growable: false);
+  final doc = json.decode(raw);
+  if (doc is! Map<String, dynamic>) return const [];
+  final rows = doc['places'];
+  if (rows is! List<dynamic>) return const [];
+  String textOf(List<dynamic> row, int i) {
+    if (i >= row.length) return '';
+    final value = row[i];
+    return value is String ? value.trim() : '';
+  }
+
+  final list = <MosquePlace>[];
+  for (final row in rows) {
+    if (row is! List<dynamic> || row.length < 3) continue;
+    final latRaw = row[1];
+    final lonRaw = row[2];
+    if (latRaw is! num || lonRaw is! num) continue;
+    final lat = latRaw.toDouble();
+    final lon = lonRaw.toDouble();
+    if (!lat.isFinite || !lon.isFinite) continue;
+    if (lat < -90 || lat > 90 || lon < -180 || lon > 180) continue;
+    // (٠، ٠) نقطة وهمية في المحيط — مش مسجد حقيقي.
+    if (lat == 0 && lon == 0) continue;
+    final name = textOf(row, 0);
+    list.add(
+      MosquePlace(
+        name: name.isEmpty ? 'مسجد' : name,
+        lat: lat,
+        lon: lon,
+        area: textOf(row, 3),
+        city: textOf(row, 4),
+        gov: textOf(row, 5),
+      ),
+    );
+  }
   return list;
 }
+
+/// نفس التحليل مكشوف للاختبارات (صف بايظ/إحداثيات بره المدى).
+@visibleForTesting
+List<MosquePlace> parseMosquesJson(String raw) => _parseMosques(raw);
 
 /// فهرس المساجد المحمّل من `assets/mosques_eg.json` مع شبكة مكانية.
 class MosqueIndex {
@@ -182,15 +211,43 @@ class MosqueIndex {
     double lon, {
     int limit = 25,
   }) {
-    final q = query.trim();
-    if (q.isEmpty) return const [];
-    final matches = <({MosquePlace place, double meters})>[];
-    for (final p in places) {
-      if (p.name.contains(q) || p.area.contains(q) || p.city.contains(q)) {
-        matches.add((place: p, meters: p.distanceMeters(lat, lon)));
+    final raw = query.trim();
+    if (raw.isEmpty) return const [];
+
+    List<MosquePlace> collect(bool Function(int index) matches) {
+      final found = <({MosquePlace place, double meters})>[];
+      for (var i = 0; i < places.length; i++) {
+        if (matches(i)) {
+          found.add((
+            place: places[i],
+            meters: places[i].distanceMeters(lat, lon),
+          ));
+        }
       }
+      found.sort((a, b) => a.meters.compareTo(b.meters));
+      return [for (final m in found.take(limit)) m.place];
     }
-    matches.sort((a, b) => a.meters.compareTo(b.meters));
-    return [for (final m in matches.take(limit)) m.place];
+
+    // الأول: مطابقة خام (أرخص وأسرع). لو مفيش نتائج، نطبّع العربي
+    // (همزات/تاء مربوطة/تشكيل/تطويل) — البلوب المطبّع يُبنى مرة واحدة فقط.
+    final direct = collect(
+      (i) =>
+          places[i].name.contains(raw) ||
+          places[i].area.contains(raw) ||
+          places[i].city.contains(raw),
+    );
+    if (direct.isNotEmpty) return direct;
+
+    final q = Quran.normalizeArabic(raw);
+    if (q.isEmpty) return const [];
+    final blobs = _searchBlobs;
+    return collect((i) => blobs[i].contains(q));
   }
+
+  List<String>? _searchBlobsCache;
+
+  List<String> get _searchBlobs => _searchBlobsCache ??= [
+    for (final p in places)
+      Quran.normalizeArabic('${p.name} ${p.area} ${p.city}'),
+  ];
 }

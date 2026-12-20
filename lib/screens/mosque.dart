@@ -29,6 +29,11 @@ class _MosqueScreenState extends State<MosqueScreen> {
   EgyptArea? _area;
   List<MosquePlace> _near = const [];
   int _selected = 0;
+  MosqueIndex? _lastIndex;
+
+  /// بيزيد مع كل اختيار صريح من المستخدم (منطقة يدوية/موقعي) — نتيجة
+  /// _load() المتأخرة ما تكتبش فوق اختيار أحدث منها.
+  int _originGeneration = 0;
 
   @override
   void didChangeDependencies() {
@@ -40,14 +45,18 @@ class _MosqueScreenState extends State<MosqueScreen> {
 
   Future<void> _load() async {
     if (!mounted) return;
+    final generation = _originGeneration;
     _recompute();
     final services = await LocationService.servicesEnabled();
     final granted = await LocationService.granted();
     if (!mounted) return;
+    // اختيار المستخدم أثناء التحميل يكسب — ما نكتبش فوقه.
+    if (generation != _originGeneration) return;
     setState(() => _servicesOn = services);
     if (!services || !granted) return;
     final point = await LocationService.current();
     if (!mounted || point == null) return;
+    if (generation != _originGeneration) return;
     setState(() {
       _origin = point;
       _usingDevice = true;
@@ -74,9 +83,15 @@ class _MosqueScreenState extends State<MosqueScreen> {
 
   Future<void> _useMyLocation() async {
     if (_locating) return;
+    final generation = ++_originGeneration;
     setState(() => _locating = true);
     final services = await LocationService.servicesEnabled();
     if (!mounted) return;
+    if (generation != _originGeneration) {
+      // المستخدم اختار منطقة يدويًا أثناء التحديد — اختياره يكسب.
+      setState(() => _locating = false);
+      return;
+    }
     setState(() => _servicesOn = services);
     if (!services) {
       setState(() => _locating = false);
@@ -96,6 +111,7 @@ class _MosqueScreenState extends State<MosqueScreen> {
     if (allowed) point = await LocationService.current();
     if (!mounted) return;
     setState(() => _locating = false);
+    if (generation != _originGeneration) return;
     if (point == null) {
       showGlassToast(
         context,
@@ -107,6 +123,7 @@ class _MosqueScreenState extends State<MosqueScreen> {
       return;
     }
     final located = point;
+    _originGeneration++;
     setState(() {
       _origin = located;
       _usingDevice = true;
@@ -200,6 +217,7 @@ class _MosqueScreenState extends State<MosqueScreen> {
       },
     );
     if (picked == null || !mounted) return;
+    _originGeneration++;
     setState(() {
       _area = picked;
       _origin = GeoPoint(picked.lat, picked.lon);
@@ -274,7 +292,7 @@ class _MosqueScreenState extends State<MosqueScreen> {
                   child: query.trim().isEmpty
                       ? Center(
                           child: Text(
-                            'ابحث في ٥٤,١١٦ مسجدًا في مصر أوفلاين.',
+                            'ابحث في ٥٤٬١١٦ مسجدٍ في مصر أوفلاين.',
                             style: AppText.bodySoft.copyWith(fontSize: 12.5),
                           ),
                         )
@@ -360,6 +378,18 @@ class _MosqueScreenState extends State<MosqueScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // الفهرس بيوصل في الخلفية بعد أول إطار. أول ما يوصل (أو يتغيّر) نعيد
+    // حساب القائمة تلقائيًا — بدون ما المستخدم يضغط أي زر.
+    final index = AppScope.of(context).mosques;
+    if (!identical(index, _lastIndex)) {
+      _lastIndex = index;
+      if (index != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _recompute();
+        });
+      }
+    }
+
     final selected = _near.isEmpty
         ? null
         : _near[_selected < _near.length ? _selected : 0];
@@ -508,7 +538,16 @@ class _MosqueScreenState extends State<MosqueScreen> {
                           hasYou: _usingDevice || _area != null,
                           mosques: _mapData(),
                           index: AppScope.of(context).mosques,
-                          fallback: const SizedBox.shrink(),
+                          fallback: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Text(
+                                'الخريطة الأونلاين مش متاحة دلوقتي — قائمة المساجد تحت شغّالة عادي.',
+                                textAlign: TextAlign.center,
+                                style: AppText.bodySoft.copyWith(fontSize: 13),
+                              ),
+                            ),
+                          ),
                         ),
                       if (place != null)
                         Positioned(
@@ -592,7 +631,10 @@ class _MosqueScreenState extends State<MosqueScreen> {
           ),
           const SizedBox(height: 16),
           if (place == null)
-            _EmptyCard(onUseMyLocation: _useMyLocation)
+            _EmptyCard(
+              onUseMyLocation: _useMyLocation,
+              loading: index == null,
+            )
           else
             GlassPanel(
               radius: 26,
@@ -671,7 +713,9 @@ class _MosqueScreenState extends State<MosqueScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
-                'مفيش مساجد مسجّلة قريبة منك. جرّب تحديد موقعك أو اختار منطقتك.',
+                index == null
+                    ? 'بنحمّل فهرس المساجد…'
+                    : 'مفيش مساجد مسجّلة قريبة منك. جرّب تحديد موقعك أو اختار منطقتك.',
                 style: AppText.bodySoft.copyWith(fontSize: 13),
               ),
             )
@@ -700,7 +744,7 @@ class _MosqueScreenState extends State<MosqueScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'بيانات المساجد محفوظة على جهازك. الموقع اختياري، مش بيتخزّن ولا بيتشارك. الإنترنت لعرض الخريطة فقط، ويمكن قفلها من الإعدادات.',
+                  'بيانات المساجد محفوظة على جهازك، والموقع اختياري ومش بيتخزّن ولا بيتشارك. الإنترنت بيُستخدم لبلاطات الخريطة الأونلاين (تقدر تقفلها من الإعدادات) ولتلاوة الآيات من everyayah.com لما تطلبها.',
                   style: AppText.label.copyWith(
                     fontSize: 10,
                     color: AppColors.textMuted,
@@ -732,8 +776,12 @@ class _MosqueScreenState extends State<MosqueScreen> {
     ];
   }
 
-  /// صياغة عدد المساجد بالعربية: ٣–١٠ «مساجد»، وما بعدها «مسجدًا».
+  /// صياغة عدد المساجد بالعربية سليمة لكل المدى المعروض (٠–١٢).
   String _countLabel(int count) {
+    if (_lastIndex == null) return 'بنحمّل المساجد…';
+    if (count <= 0) return 'مفيش مساجد قريبة'; 
+    if (count == 1) return 'مسجد واحد قريب';
+    if (count == 2) return 'مسجدان قريبان';
     final digits = arabicDigits('$count');
     if (count >= 3 && count <= 10) return '$digits مساجد قريبة';
     return '$digits مسجدًا قريبًا';
@@ -812,7 +860,9 @@ class _MosqueScreenState extends State<MosqueScreen> {
 
 class _EmptyCard extends StatelessWidget {
   final VoidCallback onUseMyLocation;
-  const _EmptyCard({required this.onUseMyLocation});
+  const _EmptyCard({required this.onUseMyLocation, this.loading = false});
+
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -824,18 +874,33 @@ class _EmptyCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('مفيش مساجد قريبة', style: AppText.title.copyWith(fontSize: 18)),
+          if (loading) ...[
+            const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.4),
+            ),
+            const SizedBox(height: 12),
+          ],
+          Text(
+            loading ? 'بنحمّل فهرس المساجد…' : 'مفيش مساجد قريبة',
+            style: AppText.title.copyWith(fontSize: 18),
+          ),
           const SizedBox(height: 6),
           Text(
-            'بيانات المساجد المضمّنة مفيهاش مساجد مسجّلة حوالين موقعك الحالي.',
+            loading
+                ? 'استنى لحظة — بنجهّز أقرب المساجد ليك.'
+                : 'بيانات المساجد المضمّنة مفيهاش مساجد مسجّلة حوالين موقعك الحالي.',
             style: AppText.bodySoft.copyWith(fontSize: 12.5),
           ),
-          const SizedBox(height: 14),
-          GlassButton(
-            label: 'حدّد موقعي',
-            icon: Icons.my_location_rounded,
-            onTap: onUseMyLocation,
-          ),
+          if (!loading) ...[
+            const SizedBox(height: 14),
+            GlassButton(
+              label: 'حدّد موقعي',
+              icon: Icons.my_location_rounded,
+              onTap: onUseMyLocation,
+            ),
+          ],
         ],
       ),
     );

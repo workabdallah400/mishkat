@@ -10,7 +10,8 @@ class GeoPoint {
 /// جسر الموقع والخرائط إلى كود Android الأصلي.
 ///
 /// الموقع اختياري، ويُستخدم لحظة عرض أقرب جامع واختيار أقرب محافظة للمواقيت،
-/// ولا يُخزَّن ولا يُرسَل. التطبيق نفسه لا يملك إذن إنترنت أصلًا.
+/// ولا يُخزَّن ولا يُرسَل. الإنترنت في التطبيق لبلاطات الخريطة الأونلاين
+/// ولتلاوة الآيات من everyayah.com عند طلبها فقط — الموقع مش بيتبعت لأي جهة.
 class LocationService {
   static const MethodChannel _channel = MethodChannel('mishkat/location');
 
@@ -40,6 +41,9 @@ class LocationService {
       final lat = (map['lat'] as num?)?.toDouble();
       final lon = (map['lon'] as num?)?.toDouble();
       if (lat == null || lon == null) return null;
+      if (!lat.isFinite || !lon.isFinite) return null;
+      if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+      if (lat == 0 && lon == 0) return null;
       return GeoPoint(lat, lon);
     } catch (_) {
       return null;
