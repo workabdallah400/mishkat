@@ -13,6 +13,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.Space
 import android.widget.TextView
 import androidx.core.app.NotificationManagerCompat
@@ -112,11 +113,26 @@ class AyahActivity : Activity() {    companion object {
                 setStroke(dp(1), 0x33F6D79B)
             }
         }
+        // بطاقة الآية في منطقة قابلة للتمرير بتاخد المساحة المتبقية،
+        // والأزرار تحتها ثابتة — آية طويلة (الكرسي/الدين) ما تزقّش
+        // الأزرار بره الشاشة (م١٣).
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            isFillViewport = false
+            addView(
+                card,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+        }
         column.addView(
-            card,
+            scroll,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
+                0,
+                1f,
             ),
         )
 
@@ -166,7 +182,7 @@ class AyahActivity : Activity() {    companion object {
         }
         card.addView(progressText)
 
-        column.addView(Space(this), LinearLayout.LayoutParams(1, dp(24), 1f))
+        column.addView(Space(this), LinearLayout.LayoutParams(1, dp(16)))
 
         val done = Button(this).apply {
             text = "تم — قرأتها"
@@ -234,10 +250,13 @@ class AyahActivity : Activity() {    companion object {
                 setStroke(dp(1), 0x30F6D79B)
             }
             setOnClickListener {
-                startActivity(
-                    Intent(this@AyahActivity, MainActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-                )
+                try {
+                    startActivity(
+                        Intent(this@AyahActivity, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                    )
+                } catch (_: Exception) {
+                }
                 finish()
             }
         }

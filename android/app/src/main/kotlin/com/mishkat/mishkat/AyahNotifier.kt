@@ -29,14 +29,32 @@ object AyahRepository {
     private const val KEY_SNOOZE_UNTIL = "snooze_until"
     const val DEFAULT_RECITER = "Alafasy_128kbps"
 
+    /// قائمة القرّاء المسموحين — مطابقة لـ quranReciters في lib/notifications.dart.
+    /// أي قيمة خارج القائمة تُستبدل بالافتراضي، لأن اسم القارئ يدخل في مسار
+    /// الملف وفي رابط التنزيل (حماية من path traversal / URL injection).
+    private val ALLOWED_RECITERS = setOf(
+        DEFAULT_RECITER,
+        "Husary_128kbps",
+        "Abdul_Basit_Murattal_192kbps",
+        "Minshawy_Murattal_128kbps",
+        "MaherAlMuaiqly128kbps",
+        "Abdurrahmaan_As-Sudais_192kbps",
+    )
+
+    fun sanitizeReciter(id: String?): String =
+        if (id != null && id in ALLOWED_RECITERS) id else DEFAULT_RECITER
+
     @Volatile
     private var tafsirJson: JSONObject? = null
 
     fun reciter(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_RECITER, DEFAULT_RECITER) ?: DEFAULT_RECITER
+        sanitizeReciter(
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_RECITER, DEFAULT_RECITER),
+        )
 
     fun setReciter(context: Context, id: String) {
+        if (id !in ALLOWED_RECITERS) return
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(KEY_RECITER, id).apply()
     }
@@ -75,7 +93,8 @@ object AyahRepository {
     }
 
     fun audioFile(context: Context, reciter: String, surah: Int, ayah: Int): java.io.File {
-        val dir = java.io.File(context.filesDir, "quran_audio/$reciter").apply { mkdirs() }
+        val safe = sanitizeReciter(reciter)
+        val dir = java.io.File(context.filesDir, "quran_audio/$safe").apply { mkdirs() }
         val s = surah.toString().padStart(3, '0')
         val a = ayah.toString().padStart(3, '0')
         return java.io.File(dir, "${s}_${a}.mp3")
@@ -83,7 +102,8 @@ object AyahRepository {
 
     fun hasAudio(context: Context, reciter: String, surah: Int, ayah: Int): Boolean {
         val f = audioFile(context, reciter, surah, ayah)
-        return f.exists() && f.length() > 512L
+        // ملف HTML قديم (صفحة خطأ) مش تلاوة محمّلة حتى لو حجمه كبير.
+        return f.exists() && f.length() > 512L && !looksLikeHtml(f)
     }
 
     fun isSurahDownloaded(context: Context, reciter: String, surah: Int, ayahCount: Int): Boolean {
@@ -93,35 +113,131 @@ object AyahRepository {
         return ayahCount > 0
     }
 
+    /// أقفال مقسّمة (striped) حسب مسار الملف: تنزيلات متزامنة لنفس
+    /// الآية ما تتخانقش على نفس الملف المؤقت، من غير خريطة أقفال
+    /// بتكبر مع كل آية (م١٤).
+    private val downloadLocks = Array(16) { Any() }
+
+    /// أكبر حجم معقول لتلاوة آية واحدة (أطول آية بأعلى جودة أقل من كده بكتير).
+    private const val MAX_AUDIO_BYTES = 32L * 1024L * 1024L
+
     fun downloadAyahAudio(context: Context, reciter: String, surah: Int, ayah: Int): java.io.File? {
         val target = audioFile(context, reciter, surah, ayah)
-        if (target.exists() && target.length() > 512L) return target
+        // ملف قديم تالف (صفحة خطأ HTML مثلًا) ما يتحسبش تلاوة صالحة.
+        if (target.exists() && target.length() > 512L && !looksLikeHtml(target)) {
+            return target
+        }
+        val lock = downloadLocks[
+            (target.absolutePath.hashCode() and Int.MAX_VALUE) % downloadLocks.size
+        ]
+        return synchronized(lock) {
+            // خيط تاني ممكن يكون نزّلها وإحنا مستنيين القفل.
+            if (target.exists() && target.length() > 512L && !looksLikeHtml(target)) {
+                target
+            } else {
+                downloadAyahAudioLocked(reciter, surah, ayah, target)
+            }
+        }
+    }
+
+    private fun downloadAyahAudioLocked(
+        reciter: String,
+        surah: Int,
+        ayah: Int,
+        target: java.io.File,
+    ): java.io.File? {
+        val safe = sanitizeReciter(reciter)
         val s = surah.toString().padStart(3, '0')
         val a = ayah.toString().padStart(3, '0')
-        val url = java.net.URL("https://everyayah.com/data/$reciter/$s$a.mp3")
-        val tmp = java.io.File(target.parentFile, "${target.name}.tmp")
+        val url = java.net.URL("https://everyayah.com/data/$safe/$s$a.mp3")
+        // اسم مؤقت فريد لكل محاولة، مش اسم ثابت تتخانق عليه الخيوط.
+        val tmp = java.io.File(
+            target.parentFile,
+            "${target.name}.${java.util.UUID.randomUUID()}.tmp",
+        )
+        var conn: java.net.HttpURLConnection? = null
         return try {
-            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+            conn = (url.openConnection() as java.net.HttpURLConnection).apply {
                 connectTimeout = 8000
                 readTimeout = 12000
                 requestMethod = "GET"
             }
             if (conn.responseCode != 200) return null
+            // نوع المحتوى لازم يكون صوتًا (أو ثنائيًا عامًا) — صفحة خطأ
+            // HTML بـ200 ما تتحفظش كأنها تلاوة.
+            val contentType = conn.contentType?.lowercase()?.substringBefore(';')?.trim()
+            if (contentType != null &&
+                !contentType.startsWith("audio/") &&
+                contentType != "application/octet-stream" &&
+                contentType != "binary/octet-stream"
+            ) {
+                return null
+            }
+            if (conn.contentLengthLong > MAX_AUDIO_BYTES) return null
+            var total = 0L
             conn.inputStream.use { input ->
                 tmp.outputStream().use { output ->
-                    input.copyTo(output)
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > MAX_AUDIO_BYTES) {
+                            throw java.io.IOException("audio too large")
+                        }
+                        output.write(buffer, 0, read)
+                    }
                 }
             }
-            if (tmp.length() > 512L && tmp.renameTo(target)) {
+            if (tmp.length() <= 512L || looksLikeHtml(tmp)) {
+                null
+            } else if (replaceWithDownloaded(tmp, target)) {
                 target
             } else {
-                tmp.delete()
                 null
             }
         } catch (_: Exception) {
-            tmp.delete()
             null
+        } finally {
+            try {
+                conn?.disconnect()
+            } catch (_: Exception) {
+            }
+            if (tmp.exists()) tmp.delete()
         }
+    }
+
+    /// استبدال آمن: ملف هدف صغير/تالف ما يقفلش التنزيل للأبد —
+    /// بنشيله قبل إعادة التسمية، ولو rename فشل بننسخ المحتوى.
+    private fun replaceWithDownloaded(tmp: java.io.File, target: java.io.File): Boolean {
+        if (target.exists() && target.length() > 512L && !looksLikeHtml(target)) {
+            return true
+        }
+        if (target.exists()) target.delete()
+        if (tmp.renameTo(target)) return target.length() > 512L
+        return try {
+            tmp.inputStream().use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+            target.length() > 512L
+        } catch (_: Exception) {
+            if (target.exists() && target.length() <= 512L) target.delete()
+            false
+        }
+    }
+
+    /// كشف صفحة HTML تسللت من غير نوع محتوى واضح.
+    private fun looksLikeHtml(file: java.io.File): Boolean = try {
+        val head = ByteArray(512)
+        val read = file.inputStream().use { it.read(head) }
+        if (read <= 0) {
+            true
+        } else {
+            val text = String(head, 0, read, Charsets.UTF_8).trimStart().lowercase()
+            text.startsWith("<!doctype") || text.startsWith("<html")
+        }
+    } catch (_: Exception) {
+        true
     }
 
     @Volatile

@@ -18,6 +18,13 @@ class SurahsScreen extends StatefulWidget {
 class _SurahsScreenState extends State<SurahsScreen> {
   int _tab = 0; // 0: السور, 1: المحفوظات
   String _query = '';
+  final TextEditingController _searchCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -61,6 +68,7 @@ class _SurahsScreenState extends State<SurahsScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
               child: TextField(
+                controller: _searchCtrl,
                 style: AppText.body.copyWith(fontSize: 14),
                 decoration: InputDecoration(
                   hintText: 'ابحث باسم السورة...',
@@ -92,10 +100,24 @@ class _SurahsScreenState extends State<SurahsScreen> {
   }
 
   Widget _buildSurahList(Quran quran, AppState state) {
+    final normalizedQuery = Quran.normalizeArabic(_query);
+    // أسماء السور مطبّعة مرة واحدة في فهرس المصحف — مش مع كل حرف.
+    final normalizedNames = quran.normalizedSurahNames;
     final items = <int>[
       for (var i = 0; i < quran.surahNames.length; i++)
-        if (_query.isEmpty || quran.surahNames[i].contains(_query)) i + 1,
+        if (normalizedQuery.isEmpty ||
+            normalizedNames[i].contains(normalizedQuery))
+          i + 1,
     ];
+    if (items.isEmpty) {
+      return Center(
+        child: Text(
+          'مفيش سورة بالاسم ده — جرّب كلمة تانية.',
+          textAlign: TextAlign.center,
+          style: AppText.bodySoft.copyWith(fontSize: 13),
+        ),
+      );
+    }
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
       itemCount: items.length,
@@ -138,7 +160,7 @@ class _SurahsScreenState extends State<SurahsScreen> {
                 ),
               ),
               Text(
-                '${arabicDigits('$count')} آية',
+                arabicAyat(count),
                 style: AppText.label.copyWith(
                   fontSize: 11,
                   color: AppColors.textMuted,

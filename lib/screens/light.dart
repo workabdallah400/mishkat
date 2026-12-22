@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -21,11 +22,90 @@ class LightScreen extends StatefulWidget {
 class _LightScreenState extends State<LightScreen> {
   bool _continuous = false;
   bool _playingAudio = false;
+  Timer? _audioPoll;
+
+  /// جيل عملية التلاوة: أي إيقاف (أو تنقّل/إغلاق) بيزوّده، فالنتيجة
+  /// المتأخرة لطلب تشغيل لسه بيحمّل بتتلغي بدل ما الصوت يشتغل والزر
+  /// مكتوب عليه «استماع».
+  int _audioGeneration = 0;
+
+  /// التلاوة بتنتهي في الطبقة الأصلية؛ بنسألها دوريًا عشان الزر يرجع
+  /// «استماع» فورًا بدل ما يفضل «إيقاف» بعد ما الصوت يخلص.
+  void _startAudioPoll(int generation) {
+    _audioPoll?.cancel();
+    _audioPoll = Timer.periodic(const Duration(milliseconds: 400), (_) async {
+      if (!mounted || !_playingAudio || generation != _audioGeneration) {
+        return;
+      }
+      final playing = await NotificationService.isAyahAudioPlaying();
+      if (!mounted || !_playingAudio || generation != _audioGeneration) {
+        return;
+      }
+      if (!playing) {
+        _audioPoll?.cancel();
+        _audioPoll = null;
+        setState(() => _playingAudio = false);
+      }
+    });
+  }
+
+  void _stopAudioIfPlaying() {
+    // بنلغي أي طلب تشغيل لسه بيحمّل حتى لو الصوت ما بدأش فعليًا.
+    _audioGeneration++;
+    _audioPoll?.cancel();
+    _audioPoll = null;
+    if (!_playingAudio) return;
+    NotificationService.stopAyahAudio();
+    if (mounted) setState(() => _playingAudio = false);
+  }
 
   @override
   void dispose() {
+    _audioGeneration++;
+    _audioPoll?.cancel();
     if (_playingAudio) NotificationService.stopAyahAudio();
     super.dispose();
+  }
+
+  /// «تم» بتحترم حد الختمة: بعد الاكتمال مفيش عدّ إضافي ولا إحصائيات
+  /// بتزيد من الشاشة — البدء من جديد من شاشة الختمة.
+  void _completeOne(AppState state) {
+    HapticFeedback.mediumImpact();
+    _stopAudioIfPlaying();
+    if (state.khatmaComplete) {
+      showGlassToast(
+        context,
+        'ختمتك كاملة — ابدأ ختمة جديدة من شاشة الختمة.',
+        icon: Icons.check_circle_outline_rounded,
+      );
+      return;
+    }
+    state.completeAyah();
+    showGlassToast(context, 'تم — كتب الله أجرك. كمّل وردك.');
+  }
+
+  void _completeBatch(AppState state) {
+    HapticFeedback.mediumImpact();
+    _stopAudioIfPlaying();
+    if (state.khatmaComplete) {
+      showGlassToast(
+        context,
+        'ختمتك كاملة — ابدأ ختمة جديدة من شاشة الختمة.',
+        icon: Icons.check_circle_outline_rounded,
+      );
+      return;
+    }
+    final before = state.ayahsDone;
+    for (var i = 0; i < 5 && !state.khatmaComplete; i++) {
+      state.completeAyah();
+    }
+    final recorded = state.ayahsDone - before;
+    showGlassToast(
+      context,
+      recorded > 0
+          ? 'تم تسجيل ${arabicAyat(recorded)} — كتب الله أجرك.'
+          : 'تم — كتب الله أجرك. كمّل وردك.',
+    );
   }
 
   @override
@@ -121,23 +201,13 @@ class _LightScreenState extends State<LightScreen> {
             _ContinuousCard(
               state: state,
               startIndex: position,
-              onCompleteBatch: () {
-                HapticFeedback.mediumImpact();
-                for (var i = 0; i < 5; i++) {
-                  state.completeAyah();
-                }
-                showGlassToast(context, 'تم تسجيل ٥ آيات — كتب الله أجرك.');
-              },
+              onCompleteBatch: () => _completeBatch(state),
             )
           else
             _AyahStage(
               ayah: ayah,
               index: state.ayahIndex,
-              onComplete: () {
-                HapticFeedback.mediumImpact();
-                state.completeAyah();
-                showGlassToast(context, 'تم — كتب الله أجرك. كمّل وردك.');
-              },
+              onComplete: () => _completeOne(state),
             ),
           const SizedBox(height: 18),
           ClipRRect(
@@ -166,10 +236,15 @@ class _LightScreenState extends State<LightScreen> {
                   label: 'السابقة',
                   icon: Icons.arrow_forward_rounded,
                   primary: false,
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    state.previousAyah();
-                  },
+                  // عند أول آية ومفيش تقدّم مسجّل، الرجوع مالوش معنى
+                  // (كان بيلف لآخر المصحف) — الزر بيظهر معطّل.
+                  onTap: position == 0 && state.ayahsDone == 0
+                      ? null
+                      : () {
+                          HapticFeedback.selectionClick();
+                          _stopAudioIfPlaying();
+                          state.previousAyah();
+                        },
                 ),
               ),
               const SizedBox(width: 10),
@@ -180,6 +255,7 @@ class _LightScreenState extends State<LightScreen> {
                   primary: false,
                   onTap: () {
                     HapticFeedback.selectionClick();
+                    _stopAudioIfPlaying();
                     state.nextAyah();
                   },
                 ),
@@ -191,11 +267,7 @@ class _LightScreenState extends State<LightScreen> {
             label: 'تم — قرأتها',
             icon: Icons.check_rounded,
             expand: true,
-            onTap: () {
-              HapticFeedback.mediumImpact();
-              state.completeAyah();
-              showGlassToast(context, 'تم — كتب الله أجرك. كمّل وردك.');
-            },
+            onTap: () => _completeOne(state),
           ),
           const SizedBox(height: 10),
           const SizedBox(height: 10),
@@ -212,17 +284,33 @@ class _LightScreenState extends State<LightScreen> {
                     final q = state.quran;
                     if (q == null) return;
                     if (_playingAudio) {
+                      // إيقاف أثناء التحميل: بنلغي الجيل الحالي عشان
+                      // نتيجة التشغيل المتأخرة ما تشغّلش الصوت بعدين.
+                      _audioGeneration++;
+                      _audioPoll?.cancel();
+                      _audioPoll = null;
+                      setState(() => _playingAudio = false);
                       await NotificationService.stopAyahAudio();
-                      if (mounted) setState(() => _playingAudio = false);
                       return;
                     }
                     final qa = q.at(state.ayahIndex);
+                    final generation = ++_audioGeneration;
                     setState(() => _playingAudio = true);
                     final ok = await NotificationService.playAyahAudio(
                       qa.surah,
                       qa.ayah,
                       reciter: state.reciter,
                     );
+                    if (generation != _audioGeneration) {
+                      // المستخدم وقّف (أو تنقّل) أثناء التحميل — الصوت
+                      // ممكن يكون بدأ في الطبقة الأصلية بعد الإيقاف،
+                      // فنوقفه تاني وما نلمسش حالة الزر. لو بدأ تشغيل
+                      // أحدث بالفعل ما نوقفوش هو.
+                      if (!_playingAudio) {
+                        await NotificationService.stopAyahAudio();
+                      }
+                      return;
+                    }
                     if (!mounted) return;
                     if (!ok) {
                       setState(() => _playingAudio = false);
@@ -232,6 +320,8 @@ class _LightScreenState extends State<LightScreen> {
                           'الآية غير محمّلة أوفلاين — اتصل بالإنترنت أو حمّل السورة من فهرس السور.',
                         );
                       }
+                    } else {
+                      _startAudioPoll(generation);
                     }
                   },
                 ),
@@ -538,6 +628,7 @@ void _showQuranSearch(BuildContext context, AppState state) {
     return;
   }
   var query = '';
+  Timer? debounce;
   showGlassSheet<void>(
     context,
     child: StatefulBuilder(
@@ -569,7 +660,14 @@ void _showQuranSearch(BuildContext context, AppState state) {
                     ),
                   ),
                 ),
-                onChanged: (v) => setSheet(() => query = v),
+                // تأجيل قصير: البحث بيشتغل بعد ما الكتابة تقف لحظة،
+                // مش مع كل حرف — ونفس النتائج.
+                onChanged: (v) {
+                  debounce?.cancel();
+                  debounce = Timer(const Duration(milliseconds: 250), () {
+                    if (ctx.mounted) setSheet(() => query = v);
+                  });
+                },
               ),
               const SizedBox(height: 12),
               Expanded(
@@ -643,6 +741,30 @@ Future<void> _showTafsir(BuildContext context, AppState state) async {
   final qa = q.at(state.ayahIndex);
   String? tafsir;
   var loading = true;
+  var failed = false;
+
+  Future<void> loadTafsir(
+    BuildContext ctx,
+    StateSetter setSheet,
+  ) async {
+    try {
+      // التفسير الميسّر مرفق داخل التطبيق — لا يحتاج إلى الإنترنت.
+      final local =
+          await TafsirStore.at(qa.surah, qa.ayah) ??
+          await NotificationService.fetchTafsir(qa.surah, qa.ayah);
+      if (!ctx.mounted) return;
+      setSheet(() {
+        tafsir = local;
+        failed = local == null || local.trim().isEmpty;
+      });
+    } catch (_) {
+      if (!ctx.mounted) return;
+      setSheet(() {
+        tafsir = null;
+        failed = true;
+      });
+    }
+  }
 
   showGlassSheet<void>(
     context,
@@ -650,14 +772,7 @@ Future<void> _showTafsir(BuildContext context, AppState state) async {
       builder: (ctx, setSheet) {
         if (loading) {
           loading = false;
-          // التفسير الميسّر مرفق داخل التطبيق — لا يحتاج إلى الإنترنت.
-          TafsirStore.at(qa.surah, qa.ayah).then((value) async {
-            final local =
-                value ??
-                await NotificationService.fetchTafsir(qa.surah, qa.ayah);
-            if (!ctx.mounted) return;
-            setSheet(() => tafsir = local ?? 'التفسير غير متاح لهذه الآية.');
-          });
+          loadTafsir(ctx, setSheet);
         }
         return SingleChildScrollView(
           child: Column(
@@ -674,10 +789,31 @@ Future<void> _showTafsir(BuildContext context, AppState state) async {
                 ),
               ),
               const SizedBox(height: 12),
-              Text(
-                tafsir ?? 'جاري تحميل التفسير الميسّر...',
-                style: AppText.body.copyWith(fontSize: 14.5, height: 1.8),
-              ),
+              if (failed) ...[
+                Text(
+                  'تعذّر تحميل التفسير الميسّر دلوقتي.',
+                  style: AppText.bodySoft.copyWith(fontSize: 14),
+                ),
+                const SizedBox(height: 10),
+                GlassButton(
+                  label: 'إعادة المحاولة',
+                  icon: Icons.refresh_rounded,
+                  primary: false,
+                  expand: true,
+                  onTap: () {
+                    TafsirStore.resetFailure();
+                    setSheet(() {
+                      loading = true;
+                      failed = false;
+                      tafsir = null;
+                    });
+                  },
+                ),
+              ] else
+                Text(
+                  tafsir ?? 'جاري تحميل التفسير الميسّر...',
+                  style: AppText.body.copyWith(fontSize: 14.5, height: 1.8),
+                ),
               const SizedBox(height: 10),
               Text(
                 'المصدر: التفسير الميسّر (مجمع الملك فهد)',
@@ -696,21 +832,66 @@ Future<void> _showTafsir(BuildContext context, AppState state) async {
 
 Future<void> _shareCard(BuildContext context, Ayah ayah) async {
   const w = 1080.0;
-  const h = 1080.0;
+  const maxTextWidth = w - 280;
+  const blockTop = 180.0;
+  const refGap = 28.0;
+  // المساحة المتاحة للنص في الصورة المربعة الافتراضية.
+  const squareAvailable = 700.0;
+
+  TextPainter buildAyah(double size) => TextPainter(
+    text: TextSpan(
+      text: ayah.text,
+      style: AppText.quran.copyWith(
+        fontSize: size,
+        // سطور أضيق شوية مع الخطوط الصغيرة عشان الآيات الطويلة تدخل.
+        height: size >= 26 ? 1.9 : 1.7,
+        color: AppColors.cream,
+      ),
+    ),
+    textDirection: TextDirection.rtl,
+    textAlign: TextAlign.center,
+  )..layout(maxWidth: maxTextWidth);
+
+  final refPainter = TextPainter(
+    text: TextSpan(
+      text: '— ${ayah.reference} —',
+      style: AppText.label.copyWith(fontSize: 30, color: AppColors.goldLight),
+    ),
+    textDirection: TextDirection.rtl,
+    textAlign: TextAlign.center,
+  )..layout(maxWidth: maxTextWidth);
+
+  // نص الآية — الخط بيصغّر تدريجيًا لحد ١٥. لو أطول آية (البقرة ٢٨٢)
+  // لسه مش داخلة في المربع، الصورة بتطول بدل ما النص يفيض أو يتقصّ.
+  const sizes = [52.0, 46.0, 40.0, 34.0, 30.0, 26.0, 22.0, 19.0, 16.0, 15.0];
+  late TextPainter ayahPainter;
+  for (final size in sizes) {
+    ayahPainter = buildAyah(size);
+    if (ayahPainter.height + refGap + refPainter.height <= squareAvailable) {
+      break;
+    }
+  }
+
+  final blockHeight = ayahPainter.height + refGap + refPainter.height;
+  final available = blockHeight > squareAvailable
+      ? blockHeight
+      : squareAvailable;
+  final h = blockTop + available + 200;
+
   final recorder = ui.PictureRecorder();
-  final canvas = Canvas(recorder, const Rect.fromLTWH(0, 0, w, h));
+  final canvas = Canvas(recorder, Rect.fromLTWH(0, 0, w, h));
 
   // خلفية ليلية متدرجة
   final bgPaint = Paint()
-    ..shader = ui.Gradient.linear(Offset.zero, const Offset(w, h), [
+    ..shader = ui.Gradient.linear(Offset.zero, Offset(w, h), [
       const Color(0xFF0E2420),
       AppColors.ink,
     ]);
-  canvas.drawRect(const Rect.fromLTWH(0, 0, w, h), bgPaint);
+  canvas.drawRect(Rect.fromLTWH(0, 0, w, h), bgPaint);
 
   // بطاقة زجاجية وسط الصورة
   final cardRect = RRect.fromRectAndRadius(
-    const Rect.fromLTWH(80, 120, w - 160, h - 240),
+    Rect.fromLTWH(80, 120, w - 160, h - 240),
     const Radius.circular(48),
   );
   canvas.drawRRect(
@@ -725,35 +906,11 @@ Future<void> _shareCard(BuildContext context, Ayah ayah) async {
       ..color = AppColors.gold.withValues(alpha: 0.45),
   );
 
-  // نص الآية
-  final ayahPainter = TextPainter(
-    text: TextSpan(
-      text: ayah.text,
-      style: AppText.quran.copyWith(
-        fontSize: 52,
-        height: 1.9,
-        color: AppColors.cream,
-      ),
-    ),
-    textDirection: TextDirection.rtl,
-    textAlign: TextAlign.center,
-  )..layout(maxWidth: w - 280);
-
-  final ayahY = (h - ayahPainter.height) / 2 - 40;
+  final ayahY = blockTop + ((available - blockHeight) / 2).clamp(0.0, 9999.0);
   ayahPainter.paint(canvas, Offset((w - ayahPainter.width) / 2, ayahY));
-
-  // المرجع
-  final refPainter = TextPainter(
-    text: TextSpan(
-      text: '— ${ayah.reference} —',
-      style: AppText.label.copyWith(fontSize: 30, color: AppColors.goldLight),
-    ),
-    textDirection: TextDirection.rtl,
-    textAlign: TextAlign.center,
-  )..layout(maxWidth: w - 280);
   refPainter.paint(
     canvas,
-    Offset((w - refPainter.width) / 2, ayahY + ayahPainter.height + 36),
+    Offset((w - refPainter.width) / 2, ayahY + ayahPainter.height + refGap),
   );
 
   // توقيع مِشكاة
