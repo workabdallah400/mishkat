@@ -11,6 +11,20 @@ import '../widgets/prayer_area_sheet.dart';
 import '../widgets/settings_row.dart';
 import 'root.dart';
 
+/// هل صف [prayer] هو الصلاة القادمة فعلًا النهارده؟ بعد العشاء الصلاة
+/// القادمة فجر بكرة، فصف فجر النهارده ما ياخدش شارة «القادمة».
+bool isNextPrayerRow(PrayerTime prayer, PrayerTime next, DateTime now) {
+  return prayer.name == next.name &&
+      next.at.year == now.year &&
+      next.at.month == now.month &&
+      next.at.day == now.day;
+}
+
+/// التعليم كمنجزة مسموح بس بعد دخول الوقت (أو لإلغاء تعليم موجود).
+bool canMarkPrayerDone(PrayerTime prayer, DateTime now, {bool done = false}) {
+  return done || !prayer.at.isAfter(now);
+}
+
 class PrayerScreen extends StatefulWidget {
   const PrayerScreen({super.key});
 
@@ -126,10 +140,32 @@ class _PrayerScreenState extends State<PrayerScreen> {
                       ),
                     _TimeRow(
                       prayer: prayers[i],
-                      isNext: prayers[i].name == next.name,
+                      isNext: isNextPrayerRow(prayers[i], next, _now),
                       done: state.completedPrayers.contains(prayers[i].name),
+                      canMark: canMarkPrayerDone(
+                        prayers[i],
+                        _now,
+                        done: state.completedPrayers.contains(prayers[i].name),
+                      ),
                       onTap: prayers[i].isPrayer
-                          ? () => state.togglePrayer(prayers[i].name)
+                          ? () {
+                              final done = state.completedPrayers.contains(
+                                prayers[i].name,
+                              );
+                              if (!canMarkPrayerDone(
+                                prayers[i],
+                                appNow(),
+                                done: done,
+                              )) {
+                                showGlassToast(
+                                  context,
+                                  'لسه ما دخلش وقت ${prayers[i].name} — التعليم بعد الأذان.',
+                                  icon: Icons.schedule_rounded,
+                                );
+                                return;
+                              }
+                              state.togglePrayer(prayers[i].name);
+                            }
                           : null,
                     ),
                   ],
@@ -203,7 +239,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
                   ),
                   GlassSwitchRow(
                     title: 'تنبيه قبل الصلاة',
-                    subtitle: 'إشعار هادي قبل الأذان بـ ١٠ دقايق',
+                    subtitle: 'إشعار هادي قبل الأذان بـ ١٠ دقائق',
                     icon: Icons.notifications_active_outlined,
                     value: state.preAlert,
                     onChanged: state.togglePreAlert,
@@ -252,12 +288,14 @@ class _TimeRow extends StatelessWidget {
   final PrayerTime prayer;
   final bool isNext;
   final bool done;
+  final bool canMark;
   final VoidCallback? onTap;
 
   const _TimeRow({
     required this.prayer,
     required this.isNext,
     required this.done,
+    this.canMark = true,
     this.onTap,
   });
 
@@ -301,6 +339,15 @@ class _TimeRow extends StatelessWidget {
               Text('·', style: AppText.label),
             ],
             const Spacer(),
+            if (!canMark && prayer.isPrayer)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Icon(
+                  Icons.schedule_rounded,
+                  size: 15,
+                  color: AppColors.textMuted,
+                ),
+              ),
             if (done)
               Padding(
                 padding: const EdgeInsets.only(left: 8),
