@@ -224,7 +224,14 @@ class AdhanService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         // إشعار الخدمة الأمامية: قناة LOW عشان مايعملش heads-up فوق صوت
-        // الأذان، وفيه زر «إيقاف الأذان».
+        // الأذان، وفيه زر «إيقاف الأذان». ولو المستخدم مسحه من الدرج
+        // (swipe) نوقف الأذان كمان — مفيش صوت بلا وسيلة إيقاف.
+        val dismissPi = PendingIntent.getBroadcast(
+            this,
+            NOTIF_ID,
+            Intent(this, NotificationDismissReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         val notification: Notification =
             NotificationCompat.Builder(this, NotificationScheduler.CHANNEL_ADHAN_PLAYING)
                 .setSmallIcon(R.drawable.ic_stat_mishkat)
@@ -236,6 +243,7 @@ class AdhanService : Service() {
                 .setSilent(true)
                 .setShowWhen(false)
                 .setContentIntent(pi)
+                .setDeleteIntent(dismissPi)
                 .addAction(R.drawable.ic_stat_mishkat, "إيقاف الأذان", stopPi)
                 .build()
 
