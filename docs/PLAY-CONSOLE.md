@@ -1,6 +1,6 @@
 # Play Console — إجابات جاهزة للنسخ (مِشكاة)
 
-> آخر تحديث: ٢٠٢٦-١٢-٠٩ · الإصدار: `1.0.0+1`
+> آخر تحديث: ٢٠٢٦-١٢-٢٧ · الإصدار: `1.0.2+3`
 > المرجع التقني: `docs/SECURITY.md` · الصلاحيات: `android/app/src/main/AndroidManifest.xml`
 > هذه الصفحة للنسخ المباشر في نماذج Play Console (النص الإنجليزي جاهز للنسخ كما هو).
 
@@ -122,6 +122,11 @@ permission, the app falls back to inexact alarms and shows a clear, non-blocking
 notice explaining that adhan times may be a few minutes late.
 ```
 
+> تحديث ٢٠٢٦-١٢-٢٧: أضفنا `USE_EXACT_ALARM` إلى الـManifest — تُمنح تلقائيًا
+> للتطبيقات التي وظيفتها الأساسية المنبّهات (مثل تطبيقات الأذان/الساعات) على
+> أندرويد ١٣+، فلا يحتاج المستخدم خطوة منح يدوية. المبرر أعلاه يظل هو نفسه،
+> و`SCHEDULE_EXACT_ALARM` تبقى كتراجع للإصدارات الأقدم.
+
 إعداد مبدئي مقترح في Play Console:
 
 | الحقل | القيمة |
@@ -144,6 +149,19 @@ notice explaining that adhan times may be a few minutes late.
 - التطبيق يطلب إذن «التنبيهات الدقيقة» بخطوات صريحة، ومعه زر «الأذان في وقته بالضبط».
 - التطبيق يعرض حالة الإذن مباشرة: `NotificationService.canExact()`.
 - عند رفض الإذن: الجدولة التلقائية تُسقط الأذان (يبقى إشعار التطبيق مجدولًا تقريبيًا مع رسالة «قد يتأخر الأذان»).
+
+---
+
+## 2.5) اهتزاز الأذان (`VIBRATE`) — إضافة ٢٠٢٦-١٢-٢٧
+
+إعداد جديد: «اهتزاز مع الأذان» بمدة يحددها المستخدم (١–٣٠ دقيقة).
+
+| البند | الشرح |
+|---|---|
+| الإذن | `android.permission.VIBRATE` — عادي (normal)، لا يحتاج مبررًا خاصًا في Play Console |
+| السلوك | نمط اهتزاز منتظم على مسار المنبّه (`USAGE_ALARM`) يبدأ مع صوت الأذان ويتوقف تلقائيًا بعد المدة المختارة أو عند الضغط على «إيقاف الأذان» |
+| الافتراضي | **مقفول** — لا اهتزاز إلا بعد تفعيل المستخدم له صراحةً من الإعدادات |
+| Data safety | لا يُجمع أي بيانات؛ الإعداد محلي على الجهاز فقط |
 
 ---
 
@@ -248,7 +266,7 @@ user-visible, opt-in screens.
 | Financial features | **No** |
 | Health features | **No** |
 | Ads ID permission (AD_ID) | غير مستخدم ولا معلن |
-| Permissions declarations | `SCHEDULE_EXACT_ALARM`, `USE_FULL_SCREEN_INTENT`, `FOREGROUND_SERVICE*`, `POST_NOTIFICATIONS`, `ACCESS_COARSE/FINE_LOCATION`, `SYSTEM_ALERT_WINDOW`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `INTERNET` |
+| Permissions declarations | `SCHEDULE_EXACT_ALARM`, `USE_EXACT_ALARM`, `USE_FULL_SCREEN_INTENT`, `FOREGROUND_SERVICE*`, `POST_NOTIFICATIONS`, `ACCESS_COARSE/FINE_LOCATION`, `SYSTEM_ALERT_WINDOW`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `VIBRATE`, `INTERNET` |
 
 ### 4.1 الفئة العمرية والمحتوى (Target audience & content)
 
