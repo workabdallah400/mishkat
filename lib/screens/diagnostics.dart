@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../data.dart';
@@ -19,6 +21,8 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
   Map<String, dynamic>? _data;
   bool _loading = true;
   bool _failed = false;
+  bool _slow = false;
+  Timer? _slowTimer;
 
   @override
   void initState() {
@@ -26,26 +30,40 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _slowTimer?.cancel();
+    super.dispose();
+  }
+
   Future<void> _load() async {
+    _slowTimer?.cancel();
     if (mounted) {
       setState(() {
         _loading = true;
         _failed = false;
+        _slow = false;
       });
     }
+    // لو الرد اتأخر أكتر من ٤ ثوانٍ نطمّن المستخدم بدل ما يفتكر إن
+    // الشاشة علّقت، والمهلة الكلية ١٠ ثوانٍ قبل إظهار الفشل وزر المحاولة.
+    _slowTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted && _loading) setState(() => _slow = true);
+    });
     Map<String, dynamic> data = const {};
     try {
-      // مهلة: لو القناة الأصلية علّقت ما نفضلش على السبينر للأبد.
       data = await NotificationService.diagnostics().timeout(
-        const Duration(seconds: 5),
+        const Duration(seconds: 10),
       );
     } catch (_) {
       data = const {};
     }
+    _slowTimer?.cancel();
     if (!mounted) return;
     setState(() {
       _data = data;
       _loading = false;
+      _slow = false;
       _failed = data.isEmpty;
     });
   }
@@ -151,10 +169,22 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'بنقرأ حالة التنبيهات من النظام…',
+                    _slow
+                        ? 'الرد بيتأخر… لسه بنستنى النظام (ممكن توصل ١٠ ثوانٍ).'
+                        : 'بنقرأ حالة التنبيهات من النظام…',
                     textAlign: TextAlign.center,
                     style: AppText.bodySoft.copyWith(fontSize: 13),
                   ),
+                  if (_slow) ...[
+                    const SizedBox(height: 16),
+                    GlassButton(
+                      label: 'إعادة المحاولة',
+                      icon: Icons.refresh_rounded,
+                      primary: false,
+                      expand: true,
+                      onTap: _load,
+                    ),
+                  ],
                 ] else ...[
                   Icon(
                     Icons.error_outline_rounded,

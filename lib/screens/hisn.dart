@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -22,12 +24,14 @@ class _HisnScreenState extends State<HisnScreen> {
   String _query = '';
   int? _openCategory;
   final TextEditingController _searchCtrl = TextEditingController();
+  Timer? _debounce;
 
   // العدّادات محفوظة في الحالة (adhkarCounters) عشان ترجع بعد الخروج.
   static String _key(int cat, int idx) => 'hisn:$cat:$idx';
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -145,7 +149,14 @@ class _HisnScreenState extends State<HisnScreen> {
         const SizedBox(height: 12),
         TextField(
           controller: _searchCtrl,
-          onChanged: (value) => setState(() => _query = value),
+          // تأجيل قصير: البحث ضد كاش مطبّع، وبعد ما الكتابة تقف لحظة
+          // مش مع كل حرف.
+          onChanged: (value) {
+            _debounce?.cancel();
+            _debounce = Timer(const Duration(milliseconds: 250), () {
+              if (mounted) setState(() => _query = value);
+            });
+          },
           style: AppText.body.copyWith(fontSize: 14),
           cursorColor: AppColors.gold,
           decoration: InputDecoration(

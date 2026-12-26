@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -82,6 +84,7 @@ class _HadeethScreenState extends State<HadeethScreen> {
   bool _loading = true;
   String _query = '';
   final TextEditingController _searchCtrl = TextEditingController();
+  Timer? _debounce;
 
   @override
   void initState() {
@@ -91,6 +94,7 @@ class _HadeethScreenState extends State<HadeethScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -193,7 +197,14 @@ class _HadeethScreenState extends State<HadeethScreen> {
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
           child: TextField(
             controller: _searchCtrl,
-            onChanged: (value) => setState(() => _query = value),
+            // تأجيل قصير: البحث بيشتغل بعد ما الكتابة تقف لحظة، مش مع كل
+            // حرف — ونفس النتائج.
+            onChanged: (value) {
+              _debounce?.cancel();
+              _debounce = Timer(const Duration(milliseconds: 250), () {
+                if (mounted) setState(() => _query = value);
+              });
+            },
             style: AppText.body.copyWith(fontSize: 14),
             cursorColor: AppColors.gold,
             textInputAction: TextInputAction.search,

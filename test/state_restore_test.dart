@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mishkat/state.dart';
@@ -63,6 +65,23 @@ void main() {
     );
     expect(state.salawatInterval, 0);
     expect(state.salawatLastInterval, 60);
+  });
+
+  test('الأحاديث المحفوظة بتترجع كاملة بعد النسخ والاسترجاع', () {
+    final first = AppState();
+    first.toggleSavedHadeeth(120);
+    first.toggleSavedHadeeth(45);
+    first.toggleSavedHadeeth(900);
+    // الأحدث أولًا.
+    expect(first.savedHadeeths, [900, 45, 120]);
+
+    final backup = first.toBackupJson();
+    final json = jsonDecode(jsonEncode(backup)) as Map<String, dynamic>;
+    final restored = AppState(saved: AppState.validateBackup(json)!);
+
+    expect(restored.savedHadeeths, [900, 45, 120]);
+    expect(restored.isHadeethSaved(45), isTrue);
+    expect(restored.isHadeethSaved(901), isFalse);
   });
 
   test('علامات الصلوات بتتصفّر لما اليوم يتغير', () {

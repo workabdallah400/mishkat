@@ -1,6 +1,5 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mishkat/notifications.dart';
 import 'package:mishkat/state.dart';
 
 /// اهتزاز الأذان: مفتاح تشغيل ومدّة قصوى (٠–٣٠ دقيقة) — مستقل عن وضع الرنين.

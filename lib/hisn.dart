@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'quran.dart';
@@ -76,52 +77,81 @@ class HisnData {
   }
 }
 
+/// يفكّ ترميز الملف ويبني الأبواب وكاش البحث داخل isolate منفصل
+/// (بعيد عن خيط الواجهة) — الملف كبير والتحليل على الخيط الرئيسي بيجمّد
+/// أول فتح للقسم.
+HisnData _parseHisnJson(String raw) {
+  final map = json.decode(raw) as Map<String, dynamic>;
+  final cats = <HisnCategory>[];
+  for (final c in (map['categories'] as List<dynamic>? ?? const [])) {
+    final cm = c as Map<String, dynamic>;
+    final items = <HisnItem>[];
+    for (final i in (cm['items'] as List<dynamic>? ?? const [])) {
+      final im = i as Map<String, dynamic>;
+      final text = (im['text'] as String? ?? '').trim();
+      if (text.isEmpty) continue;
+      items.add(
+        HisnItem(
+          id: im['id'] as String? ?? '',
+          text: text,
+          count: (im['count'] as num?)?.toInt() ?? 1,
+        ),
+      );
+    }
+    if (items.isEmpty) continue;
+    cats.add(
+      HisnCategory(name: cm['name'] as String? ?? '', items: items),
+    );
+  }
+
+  return HisnData(
+    source: map['source'] as String? ?? 'حصن المسلم',
+    via: map['via'] as String? ?? '',
+    review: map['review'] as String? ?? '',
+    categories: cats,
+    normalizedNames: [
+      for (final c in cats) Quran.normalizeArabic(c.name),
+    ],
+    normalizedTexts: [
+      for (final c in cats)
+        [for (final item in c.items) Quran.normalizeArabic(item.text)],
+    ],
+  );
+}
+
 /// تحميل بيانات «حصن المسلم» المضمّنة (assets/hisn.json) مرة واحدة.
 class Hisn {
   static HisnData? _cache;
+  static Future<HisnData>? _inFlight;
 
   static Future<HisnData> load() async {
     final cached = _cache;
     if (cached != null) return cached;
+    final pending = _inFlight;
+    if (pending != null) return pending;
+    final future = _loadOnce();
+    _inFlight = future;
+    return future;
+  }
 
-    final raw = await rootBundle.loadString('assets/hisn.json');
-    final map = json.decode(raw) as Map<String, dynamic>;
-    final cats = <HisnCategory>[];
-    for (final c in (map['categories'] as List<dynamic>? ?? const [])) {
-      final cm = c as Map<String, dynamic>;
-      final items = <HisnItem>[];
-      for (final i in (cm['items'] as List<dynamic>? ?? const [])) {
-        final im = i as Map<String, dynamic>;
-        final text = (im['text'] as String? ?? '').trim();
-        if (text.isEmpty) continue;
-        items.add(
-          HisnItem(
-            id: im['id'] as String? ?? '',
-            text: text,
-            count: (im['count'] as num?)?.toInt() ?? 1,
-          ),
-        );
-      }
-      if (items.isEmpty) continue;
-      cats.add(
-        HisnCategory(name: cm['name'] as String? ?? '', items: items),
+  static Future<HisnData> _loadOnce() async {
+    try {
+      final raw = await rootBundle.loadString('assets/hisn.json');
+      final parsed = await compute(
+        _parseHisnJson,
+        raw,
+        debugLabel: 'hisn-parse',
       );
+      _cache = parsed;
+      return parsed;
+    } finally {
+      _inFlight = null;
     }
+  }
 
-    final data = HisnData(
-      source: map['source'] as String? ?? 'حصن المسلم',
-      via: map['via'] as String? ?? '',
-      review: map['review'] as String? ?? '',
-      categories: cats,
-      normalizedNames: [
-        for (final c in cats) Quran.normalizeArabic(c.name),
-      ],
-      normalizedTexts: [
-        for (final c in cats)
-          [for (final item in c.items) Quran.normalizeArabic(item.text)],
-      ],
-    );
-    _cache = data;
-    return data;
+  /// تصفير الكاش — للاختبارات فقط.
+  static void debugReset() {
+    _cache = null;
+    _inFlight = null;
   }
 }
