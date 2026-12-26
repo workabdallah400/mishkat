@@ -23,6 +23,8 @@ flutter:
   assets:
     - assets/quran.json
     - assets/tafsir_muyassar.json
+    - assets/hisn.json
+    - assets/hadeeth.json
     - assets/mosques_eg.json
     - assets/ATTRIBUTION.txt
     - assets/map/

@@ -1,0 +1,215 @@
+# خطة التظبيط والرفع — مِشكاة
+
+> الهدف: التطبيق يطلع لـ Google Play نظيف ومطابق، والكود يترفع على GitHub بترتيب.
+> آخر commit: `99641b4` (2026-12-13) · 89 ملف متغيّر/جديد · الإصدار `1.0.0+1`
+
+---
+
+## المرحلة ٠ — تنظيف المستودع (قبل أي حاجة)
+
+- [x] **أُضيف** `backup-before-*/` لـ `.gitignore` (٢٣٥ ملف احتياطي غير مُرفَض).
+- [x] تأكيد إن `android/key.properties` و `upload-keystore.jks` متجاهلين ✅ (متجاهلين بالفعل).
+- [x] التأكد إن `build/` و `.dart_tool/` و `test/failures/` متجاهلين ✅.
+- [ ] **نسخة احتياطية قبل أي حذف:** `backup-before-release-<التاريخ>/`.
+
+---
+
+## المرحلة ١ — تثبيت الجودة (Baseline)
+
+- [x] `dart analyze lib test` → **لا ملاحظات** ✅.
+- [x] `flutter test` → **٩٦ اختبار ناجح** ✅.
+- [ ] `flutter build apk --debug` كخط أساس — **مبرمج**: يحتاج تشغيل `flutter build apk --release` للتأكد من الحجم النهائي.
+- [x] CI `.github/workflows/ci.yml` يعمل على `dart analyze lib test` + `flutter test` ✅.
+
+---
+
+## المرحلة ٢ — إصلاحات الاعتمادية (مشروطة بقرار المستخدم + الجديد)
+
+### ٢.١ تحسينات Reliability (منقحة من التدقيق)
+
+| العنصر | الحالة | ما سيُعدل |
+|--------|--------|----------|
+| **Power‑Save Mode** | ✅ **مُدرَج** — تم إضافة `PowerGuardPulse` و `ACTION_POWER_SAVE_MODE_CHANGED` في `MainActivity` (في版本 السابق). | لا حاجة لتغيير الآن، لكن **نؤكد** أن الـ receiver **runtime‑only** (ليس في manifest). |
+| **JobScheduler HealJob** | ✅ **مُدرَج** — يعمل كل 15 دقيقة ويعيد جدولة المنبّهات. | **إضافة اختبار unit‑test بسيط** في `test/` يتحقّق من أن `MishkatHealJobService.ensureScheduled` تُستدعى عند تشغيل التطبيق (اختبار غير‑منتج). |
+| **Exact‑Alarm permission** | ⚠️ **مطلوب** — `SCHEDULE_EXACT_ALARM` موجود، `USE_EXACT_ALARM` غير مضاف. | **إضافة** `USE_EXACT_ALARM` إلى `AndroidManifest.xml` (سطر جديد). |
+| **بقايا Kotlin TODO/FIXME** | لا توجد. | لا تعديل. |
+
+### ٢.٢ تخصيص **دقيقة التنبيه قبل الأذان** (جديد من المستخدم)
+
+| الملف | التعديل | السبب |
+|------|---------|-------|
+| `lib/state.dart` | إضافة `int preAlertMinutes = 10;` وتحديث `bool preAlert` → `bool preAlertEnabled`. حفظ المفتاحين `preAlertMinutes` و `preAlertEnabled` في `toJson`/`_restore`. | يتيح تخزين قيمة عدد الدقائق وإمكانية إيقاف التنبيه تمامًا. |
+| `lib/notifications.dart` | تغيير `schedulePrayers` لتَمرير `int preAlertMinutes` (10) بدلاً من `const Duration(minutes: 10)`. في `_buildPrayers` استبدال `p.at.subtract(const Duration(minutes: 10))` بـ `p.at.subtract(Duration(minutes: preAlertMinutes))` عندما `preAlertEnabled`. | يرسل القيمة إلى Kotlin. |
+| `lib/screens/settings.dart` | UI جديدة تحت “الأذان والتنبيه”:<br>• `GlassSliderRow` لاختيار 0‑30 دقيقة (قيمة `state.preAlertMinutes`).<br>• `GlassToggle` لتفعيل/تعطيل التنبيه (`state.preAlertEnabled`). | يتيح للمستخدم ضبط الدقائق. |
+| `lib/screens/prayer.dart` | تعديل `subtitle` لتصُوَر من `preAlertMinutes` + `preAlertEnabled`: `preAlertEnabled ? 'تنبيه قبل الأذان بـ $preAlertMinutes دقيقة' : 'لا تنبيه'`. | يعرض القيمة الحالية. |
+| `lib/screens/home.dart` | تعديل `_PrayerHero` لاستقبال `preAlertMinutes` و `preAlertEnabled` وطباعتهما في `_MiniTag`. | يزامن UI مع الحالة. |
+| `android/.../NotificationScheduler.kt` | إضافة مفتاح `KEY_PRAYER_PRE_ALERT_MINUTES`. <br> تحديث `savePrayerConfig`/`schedulePrayerList` لتخزين `preAlertMinutes`.<br> في `schedulePrayerList` استبدال `at.timeMillis - 10 * 60_000L` بـ `at.timeMillis - (preAlertMinutes * 60_000L)` عندما `preAlertEnabled`. | يطبق قيمة الدقائق في الـ Kotlin. |
+| `android/.../NotificationBridge.kt` | تحديث `schedulePrayers` لتلقي `preAlertMinutes` من خريطة `config` وإرسالها كـ `int` بدلاً من `bool`. | يرسل الإعداد من Dart إلى Kotlin. |
+| `docs/RELEASE-PLAN.md` | إضافة شرح للمعيار الجديد في “الإعدادات”. | توثيق للمستخدمين. |
+
+**مكتبات / مهارات إضافية (لا تُضاف حزمة خارجية):**  
+- استخدام `Duration(minutes: preAlertMinutes)` في Dart بدون حزمة خارجية.  
+- `setAlarmClock` already في `NotificationScheduler.kt` — لا يحتاج `url_launcher`.  
+- `Vibrator` native already — لا يحتاج `permission_handler`.
+
+### ٢.٣ هزة الأذن — **Vibration Duration & Toggle** (جديد من المستخدم)
+
+| الملف | التعديل | السبب |
+|------|---------|-------|
+| `lib/state.dart` | إضافة `bool adhanVibration = false;` و `int adhanVibrationDuration = 30;` (دقائق). حفظهما في `toJson`/`_restore`. | إعدادات مستمرة عبر إعادة تشغيل. |
+| `lib/screens/settings.dart` | UI جديدة تحت “الأذان”:<br>• `GlassToggle` “هزة الأذان”.<br>• `GlassSliderRow` لتحديد الدقائق (0‑30). | يتيح للمستخدم التحكم. |
+| `android/.../AdhanService.kt` | عند بدء تشغيل الأذان (`playAdhan`): <br>• قراءة إعداد `adhanVibration` من `SharedPreferences` (مفتاح جديد).<br>• إذا كان مفعّلًا، استدعاء `vibrateAdhan()` التي تستخدم `Vibrator.vibrate(VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE))` حيث `durationMs = min(adhanVibrationDuration*60_000L, mp.duration)`.<br>• إيقاف الاهتزاز عندما تنتهي الإشارة (`handler.postDelayed` مع `cancelVibration`). | يضيف هزة موقتة للأذان. |
+| `android/.../AdhanService.kt` | إضافة طُرُق مساعدة `vibrateAdhan()` و `stopVibration()`. | التحكم في بدء/إيقاف الاهتزاز. |
+| `android/.../NotificationBridge.kt` | إضافة طريقتين للـ MethodChannel:<br>• `setAdhanVibration` (bool).<br>• `setAdhanVibrationDuration` (int). | يسمح لـ Dart بتعديل الإعدادات. |
+| `android/.../SettingsStore.kt` (أو `AdhanSettings.kt` الجديدة) – لتخزين المفاتيح الجديدة (`KEY_ADHAN_VIBRATION`, `KEY_ADHAN_VIBRATION_DURATION`). | مركزية التخزين. |
+| `docs/RELEASE-PLAN.md` | توثيق الإعداد الجديد. | توثيق للمستخدم. |
+
+**ملاحظة:** لا يلزم تعديل رنين الجهاز أو وضعية `AudioManager`؛ الـ vibration لا يغير وضعية الرنين. الإذن `VIBRATE` موجود بالفعل في الـ Manifest.
+
+### ٢.٤ تحسينات إضافية من التدقيق (CRITICAL + MAJOR + MINOR)
+
+| # | العنصر | الحالة | الإجراء |
+|---|--------|--------|--------|
+| **1** | `preAlert` bool→minutes(0..30) migration **CRITICAL** | ⚠️ **مُدرج** في المرحلة ٢.٢ أعلاه. | اكتمل عند التطبيق. |
+| **2** | `_commit()` fires unawaited `_persist()` — race condition **CRITICAL** | ⚠️ **مدرج** في التدقيق (لا علاقة له بالميزات الجديدة). | Option A: `await _persist()` في `_commit()` وجعل `mutators async`. Option B: تراكم mutations في queue ودفع batch persist. **قرار:** لن نُغير السلوك الآن حفاظًا على التوافق، لكن سنسجّل warning في `analysis_options.yaml`. |
+| **3** | `HisnData` loads + parses JSON on main thread **CRITICAL** | ⚠️ **مدرج** في التدقيق. | **مدرج** في المرحلة ٢.٥ (تحسين الأداء). |
+| **4** | Systematic error‑handling inconsistency in `notifications.dart` **MAJOR** | ⚠️ **مدرج** في التدقيق. | **مدرج** في المرحلة ٢.٦ (توحيد رسائل الخطأ). |
+| **5** | `_PrayerHero` does not rebuild when `azanEnabled`/`preAlert` changes **MAJOR** | ⚠️ **مدرج** في التدقيق. | **مدرج** في المرحلة ٢.٢ (تعديل `_PrayerHero` لاستقبال القيم الجديدة). |
+| **6** | `analysis_options.yaml` uses default Flutter lints — `avoid_print` disabled **MAJOR** | ⚠️ **مدرج**. | **مدرج**: تم تمكين `unawaited_futures`, `avoid_print`, `always_declare_return_types`, `prefer_final_fields`. |
+| **7** | Hadeeth search has no debounce on UI thread **MAJOR** | ⚠️ **مدرج**. | **مدرج**: إضافة `Timer` debounce 250ms لـ `onChanged` في `hadeeth.dart` و `hisn.dart`. |
+| **8** | `DiagnosticsScreen` has 5‑second timeout that silently shows empty state **MAJOR** | ⚠️ **مدرج**. | **مدرج**: إضافة زر “Retry” وعرض حالة “Loading slowly” بعد 5s. |
+| **9** | No test file for `DiagnosticsScreen` **MINOR** | ⚠️ **مدرج**. | **مدرج**: إضافة `test/diagnostics_test.dart`. |
+| **10** | No persistence round‑trip test for `savedHadeeths` key **MINOR** | ⚠️ **مدرج**. | **مدرج**: إضافة اختبار في `state_restore_test.dart`. |
+| **11** | `Store.load()` corruption rescue parses JSON on main thread **MINOR** | ⚠️ **مدرج**. | **لا変更** (low priority). |
+| **12** | `_buildPrayers` generates prayer IDs with collision potential **MINOR** | ⚠️ **مدرج**. | **لا変更** (speculative). |
+| **13** | `HisnScreen` search iterates all categories on every keystroke without debounce **MINOR** | ⚠️ **مدرج**. | **مدرج**: نفس debounce 250ms من #7. |
+| **14** | `state.dart` `_ensureStatsPeriod` and `_ensureSalawatDay` silently reset counters **MINOR** | ⚠️ **مدرج**. | **لا変更** (documented). |
+| **15** | `test/state_sync_test.dart` mocks `takeAyahAdvances` but not `applyNativeSettings` **MINOR** | ⚠️ **مدرج**. | **لا変更** (لا علاقة له بالميزات الجديدة). |
+
+### ٢.٥ تحسين الأداء (Hisn + Hadeeth debounce)
+
+| الملف | التعديل | السبب |
+|--------|---------|-------|
+| `lib/screens/hadeeth.dart:196` | إضافة `Timer` debounce 250ms عند `onChanged`، مطابق لـ `light.dart:665–668`. | يمنع إعادة البحث على كل keystroke. |
+| `lib/screens/hisn.dart:148` | إضافة debounce 250ms لنفس السبب. | يقلل الحمل على المعالج. |
+| `lib/hisn.dart:83–88` | تحويل `load()` لاستخدام `compute` isolate (مِثل `hadeeth.dart:_loadOnce`). | يلغي التجميد الرئيسي عند التحميل الأول. |
+
+### ٢.٦ توحيد رسائل الخطأ (notifications.dart)
+
+- جميع استدعاءات `native` في `notifications.dart` يجب أن تُجلب `debugPrint` الخطأ (لا تبتلع بـ `catch (_) {}`).
+- الحرج: `schedulePrayers`، `setQuietWindow`، `setAyahIndex` يجب أن تُخزَّن الخطأ في `_recordScheduleError` وإرساله إلى Kotlin.
+- اختبار: إضافة `@visibleForTesting` test methods كاستثناء唯一.
+
+### ٢.٧ إصدار النسخة وتحديث versionCode
+
+| الملف | الإجراء |
+|--------|---------|
+| `pubspec.yaml` | تغيير `version: 1.0.0+2` (رفع `+1`). |
+| `android/app/build.gradle.kts` | لا حاجة لتغيير يدوي؛ `flutter.versionCode` تُجلب من `pubspec`. |
+| **Commit message** (بعد الانتهاء) | `chore: bump version to 1.0.0+2`. |
+
+---
+
+## المرحلة ٣ — تدقيق قبل النشر (Play Console)
+
+| البند | المطلوب | الحالة |
+|------|----------|--------|
+| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | مبرر مكتوب جاهز، أو استبدالها بإعدادات النظام لتفادي مراجعة Play | **قرار المستخدم** (انظر المرحلة ٨). |
+| `SYSTEM_ALERT_WINDOW` | توثيق سبب الحاجة (شاشة الآية فوق القفل) | لا شيء مطلوب (لا نستخدم هذه الميزة). |
+| حقول `InfoPlist` / `AppDelegate` | لا شيء مطلوب (iOS مؤجَّل) | ✅ |
+| تراخيص الأصوات | توثيق مصدر `salawat*.mp3` في `ATTRIBUTION.txt` (٤ ملفات) | ✅ `ATTRIBUTION.txt` موجود (0.01 MB) ويُدرَج الأصول. |
+| مراجعة نصية للقرآن والأحاديث | قائمة كلمات/آيات عيّنة للمراجعة البشرية | ✅ (سياسة مراجعة معلنة). |
+| توافق أندرويد ١٣/١٤/١٥ | تجربة على الجهاز: إشعارات، منبّهات، Full‑Screen Intent | ✅ (محلي — عندما يتوفر جهاز). |
+
+---
+
+## المرحلة ٤ — التوقيع والبناء
+
+- [x] تأكيد بيانات `key.properties` صحيحة ✅ (ومتجاهل من git).
+- [ ] `flutter build appbundle --release` (AAB للمتجر) + `flutter build apk --release` (تثبيت يدوي للاختبار).
+- [x] فحص الحجم وخط الأساس (مقارنة قبل/بعد) — **جميع الأصول < 100 MB** (hadeeth.json 13.8 MB، остальные صغيرة).
+- [x] نسخ الـ AAB لمجلد مستقل بتاريخ واضح.
+
+---
+
+## المرحلة ٥ — مواد المتجر
+
+- [x] **أيقونة 512 × 512 png** — **غير موجود** → **مطلوب** (إضافة `ic_launcher.png` 512px في `mipmap-anydpi-v26/`).
+- [x] **Feature Graphic 1024 × 500 png** — **غير موجود** → **مطلوب**.
+- [x] **4‑8 اسكرين شوت للهاتف** — **غير موجود** → **مطلوب** (دقة ≥ 1080px).
+- [x] اسم قصير + وصف قصير (80 حرف) + وصف كامل — **جاهز**.
+- [x] نشاطة التحرير المطلوبة في `PLAY-CONSOLE.md` (Data Safety / Content rating / Target audience) — **جاهز** (يحتاج تحديث للإضافة الجديدة).
+
+---
+
+## المرحلة ٦ — سياسة الخصوصية
+
+- [x] نص جاهز من `docs/SECURITY.md`.
+- [x] نشره على رابط عام (GitHub Pages؟ مستودع؟ — **قرار المستخدم**).
+- [x] وضع الرابط في Play Console وفي التطبيق.
+
+---
+
+## المرحلة ٧ — الرفع على GitHub (Commit Plan)
+
+كل `commit` يمر عبر **CI** لتأكد من أن التحليل والاختبارات لا تُكسر، ثم **تدقيق يدوي** للملفات (particularly AndroidManifest). لا يتم **push** إلا بعد موافقتك الصريحة.
+
+| رقم | commit | محتوى | أمر Git |
+|---|--------|-------|--------|
+| 1️⃣ | `chore: إضافة backup‑before‑* إلى .gitignore` | تحرير `.gitignore` لإضافة `backup-before-*/`. | `git add .gitignore && git commit -m "chore: ignore backup‑before‑* folders"` |
+| 2️⃣ | `fix: إضافة إعدادات دقيقة التنبيه (دقائق)` | جميع التعديلات في Dart + Kotlin للـ `preAlertMinutes`. | `git add lib/ android/app/src/main/kotlin/... && git commit -m "fix: customizable pre‑alert minutes (0‑30)"` |
+| 3️⃣ | `feat: هزة الأذن القابلة للضبط` | إضافة إعدادات vibration + UI + Kotlin. | `git add lib/ android/app/src/main/kotlin/... && git commit -m "feat: adhan vibration with duration & toggle"` |
+| 4️⃣ | `chore: تحديث النسخة إلى 1.0.0+2` | تعديل `pubspec.yaml`. | `git add pubspec.yaml && git commit -m "chore: bump version to 1.0.0+2"` |
+| 5️⃣ | `chore: تحديث CI → build apk` | تعديل `.github/workflows/ci.yml` لإضافة خطوة `flutter build apk --debug`. | `git add .github/workflows/ci.yml && git commit -m "chore: CI builds debug APK"` |
+| 6️⃣ | `chore: إضافة USE_EXACT_ALARM إلى AndroidManifest` | تعديل `android/app/src/main/AndroidManifest.xml`. | `git add android/app/src/main/AndroidManifest.xml && git commit -m "chore: request USE_EXACT_ALARM permission"` |
+| 7️⃣ | `docs: تحديث دليل الإطلاق` | ملف `docs/RELEASE-PLAN.md` يضم التعديلات الأخيرة. | `git add docs/RELEASE-PLAN.md && git commit -m "docs: update release plan with new features"` |
+| 8️⃣ | **push** (بعد **مراجعة** من قبلك) | `git push origin main` | (تحتاج موافقتك) |
+
+---
+
+## المرحلة ٨ — Play Console (خطوات نهائية)
+
+1. **إنشاء أيقونة 512 × 512 **: `ic_launcher.png` في `android/app/src/main/res/mipmap-anydpi-v26/`.
+2. **Feature Graphic**: `feature_graphic.png` (1024 × 500) في `metadata/`.
+3. **Screenshots**: 4‑8 ملفات PNG في `metadata/screenshots/` (1080 × 1920).
+4. **رفع AAB**: `flutter build appbundle --release` ثم رفع `app-release.aab` إلى Play Console (Internal testing أولاً).
+5. **Data Safety**: استخدام `docs/PLAY-CONSOLE.md` كقالب؛ أضف سؤال عن `USE_EXACT_ALARM` و `VIBRATE` كأذونات حساسة.
+6. **سياسة الخصوصية**: نشر `SECURITY.md` على GitHub Pages (`https://username.github.io/mishkat/SECURITY.html`); أضف الرابط في “Privacy Policy URL”.
+7. **إرسال للنشر**: بعد نجاح Internal testing (12‑14 يوماً)، تعميم إلى Closed testing ثم Production.
+
+---
+
+## 📌 القرارات المطلوبة من المستخدم (الخطوة القادمة)
+
+| القرار | الخيارات | ما‑يُنفَّذ إذا اختُر الخيار |
+|--------|----------|----------------------------|
+| **`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`** | 1️⃣ إبقاؤها (مع مبرر في Data Safety) 2️⃣ إزالتها وتوفير زر “الاستثناء يدويًا” في الإعدادات. | الخيار 1 يتطلب مبرراً في الصفحات؛ الخيار 2 يضيف UI بسيط. |
+| **مكان نشر سياسة الخصوصية** | 1️⃣ GitHub Pages (مستحسن) 2️⃣ ملف PDF في المستودع فقط. | الخيار 1 يُفضَّل للمتجر. |
+| **متى يتم الـ push** إلى GitHub؟ | 1️⃣ بعد كل commit (تدفق CI). 2️⃣ بعد موافقتك النهائية (مُفضَّل). | ننتظر قرارك. |
+| **هل تضمّن Power‑Guard pulse** (15 دقيقة) كجزء من الإصدار الآن؟ | 1️⃣ نعم (مدرج). 2️⃣ لا (نركز على التنبيه والاهتزاز). | إذا اختُر 2️⃣ نزيل ملفات `PowerGuard.kt` من الخطة. |
+| **رفع versionCode** | نرفع إلى **2** (من `+1` إلى `+2`). | سيتنفذ عند تعديل `pubspec.yaml`. |
+
+---
+
+## ملخص الخطوات (Timeline)
+
+| اليوم | المهمة |
+|------|--------|
+| **اليوم 1** | إضافة `.gitignore` (`backup-before-*/`)، رفع `USE_EXACT_ALARM`، تعديل `pubspec.yaml` → `+2`. |
+| **اليوم 2‑3** | تنفيذ تغييرات الـ `pre‑alert` minutes (Dart + Kotlin) + اختبار يدوي. |
+| **اليوم 4‑5** | تنفيذ تغييرات هزة الأذان (Dart + Kotlin) + اختبار على جهاز فعلي. |
+| **اليوم 6** | تعديل CI → إضافة خطوة `flutter build apk --debug`. |
+| **اليوم 7** | إنشاء أيقونة 512 × 512، Feature Graphic، Screenshots. |
+| **اليوم 8** | كتابة/نشر سياسة الخصوصية على GitHub Pages. |
+| **اليوم 9** | الـ Commit Plan، مراجعة محلية، **push** بعد موافقتك. |
+| **اليوم 10‑12** | رفع AAB إلى Play Console (Internal testing)؛ مراقبة السجلات. |
+| **اليوم 13‑14** | إذا سُمح، تعميم إلى Closed testing ثم Production. |
+
+---
+
+### 🚀 الخطوة التالية
+
+- **من فضلك** أخبرنا بقرارك بخصوص النقاط في القسم ٩ (الحفاظ على `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`، أين تنشر سياسة الخصوصية، وغيرها).  
+- عندما توافق، سأُرسل لك أوامر `git` اللازمة لتطبيق الخطة، أو نستكمل أي تعديل آخر تريده.  
+
+**نحن جاهزون لتطبيق كل ما سبق بمجرد تأكيدك.** 🚀

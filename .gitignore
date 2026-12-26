@@ -55,3 +55,6 @@ android/*.jks
 
 # Test artifacts
 test/failures/
+
+# Local snapshots (not part of the app)
+backup-before-*/
