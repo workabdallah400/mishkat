@@ -52,7 +52,7 @@ void main() {
     final prayers = NotificationService.buildPrayersForTesting(
       1,
       null,
-      preAlert: false,
+      preAlertMinutes: 0,
     );
     expect(prayers, isNotEmpty);
     for (final p in prayers) {
@@ -66,7 +66,7 @@ void main() {
       enabled: true,
       days: 30,
       area: area,
-      preAlert: false,
+      preAlertMinutes: 0,
     );
     expect(config['enabled'], isTrue);
     expect(config['days'], 30);
@@ -78,7 +78,7 @@ void main() {
     final fallback = NotificationService.prayerConfig(
       enabled: false,
       days: 30,
-      preAlert: true,
+      preAlertMinutes: 10,
     );
     expect(fallback['enabled'], isFalse);
     expect(fallback['latitude'], defaultLatitude);
@@ -93,7 +93,7 @@ void main() {
       captured = call;
       return true;
     });
-    await NotificationService.schedulePrayers(days: 3, preAlert: true);
+    await NotificationService.schedulePrayers(days: 3, preAlertMinutes: 10);
     expect(captured?.method, 'schedulePrayers');
     final args = captured!.arguments as Map<dynamic, dynamic>;
     expect(args['prayers'], isNotEmpty);

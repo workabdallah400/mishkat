@@ -239,11 +239,30 @@ class _PrayerScreenState extends State<PrayerScreen> {
                   ),
                   GlassSwitchRow(
                     title: 'تنبيه قبل الصلاة',
-                    subtitle: 'إشعار هادي قبل الأذان بـ ١٠ دقائق',
+                    subtitle: state.preAlertEnabled
+                        ? (state.preAlertMinutes == 0
+                            ? 'مدة التنبيه ٠ — من الإعدادات'
+                            : 'إشعار هادي قبل الأذان بـ ${arabicMinutes(state.preAlertMinutes)}')
+                        : 'إشعار هادي قبل وقت كل صلاة',
                     icon: Icons.notifications_active_outlined,
-                    value: state.preAlert,
-                    onChanged: state.togglePreAlert,
+                    value: state.preAlertEnabled,
+                    onChanged: state.togglePreAlertEnabled,
                   ),
+                  if (state.preAlertEnabled) ...[
+                    Divider(
+                      height: 1,
+                      color: Colors.white.withValues(alpha: 0.05),
+                    ),
+                    GlassSliderRow(
+                      title: 'مدة التنبيه',
+                      icon: Icons.timer_outlined,
+                      value: state.preAlertMinutes,
+                      min: AppState.preAlertMinutesMin,
+                      max: AppState.preAlertMinutesMax,
+                      label: (m) => m <= 0 ? 'متوقف' : arabicMinutes(m),
+                      onChanged: state.setPreAlertMinutes,
+                    ),
+                  ],
                   Divider(
                     height: 1,
                     color: Colors.white.withValues(alpha: 0.05),

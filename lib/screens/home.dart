@@ -31,7 +31,8 @@ class HomeScreen extends StatelessWidget {
           _PrayerHero(
             area: state.prayerArea,
             azanEnabled: state.azanEnabled,
-            preAlert: state.preAlert,
+            preAlertEnabled: state.preAlertEnabled,
+            preAlertMinutes: state.preAlertMinutes,
           ),
           const SizedBox(height: 16),
           _LightCard(
@@ -148,11 +149,13 @@ class _Header extends StatelessWidget {
 class _PrayerHero extends StatefulWidget {
   final EgyptArea area;
   final bool azanEnabled;
-  final bool preAlert;
+  final bool preAlertEnabled;
+  final int preAlertMinutes;
   const _PrayerHero({
     required this.area,
     required this.azanEnabled,
-    required this.preAlert,
+    required this.preAlertEnabled,
+    required this.preAlertMinutes,
   });
 
   @override
@@ -269,13 +272,15 @@ class _PrayerHeroState extends State<_PrayerHero> {
                       active: widget.azanEnabled,
                     ),
                     _MiniTag(
-                      icon: widget.preAlert
+                      icon: widget.preAlertEnabled
                           ? Icons.notifications_active_outlined
                           : Icons.notifications_off_outlined,
-                      label: widget.preAlert
-                          ? 'تنبيه قبل الصلاة'
-                          : 'التنبيه المبكر مقفول',
-                      active: widget.preAlert,
+                      label: !widget.preAlertEnabled
+                          ? 'التنبيه المبكر مقفول'
+                          : widget.preAlertMinutes <= 0
+                              ? 'التنبيه المبكر ٠ دقيقة'
+                              : 'تنبيه قبل الصلاة ${arabicMinutes(widget.preAlertMinutes)}',
+                      active: widget.preAlertEnabled && widget.preAlertMinutes > 0,
                     ),
                   ],
                 ),

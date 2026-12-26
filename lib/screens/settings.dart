@@ -261,11 +261,30 @@ class SettingsScreen extends StatelessWidget {
                 Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
                 GlassSwitchRow(
                   title: 'تنبيه قبل الصلاة',
-                  subtitle: 'إشعار هادئ قبل وقت كل صلاة بـ ١٠ دقائق',
+                  subtitle: state.preAlertEnabled
+                      ? (state.preAlertMinutes == 0
+                          ? 'التنبيه متوقف على ٠ دقيقة — حرّك الشريط تحت'
+                          : 'إشعار هادئ قبل الأذان بـ ${_preAlertLabel(state.preAlertMinutes)}')
+                      : 'إشعار هادئ قبل وقت كل صلاة',
                   icon: Icons.notifications_active_outlined,
-                  value: state.preAlert,
-                  onChanged: state.togglePreAlert,
+                  value: state.preAlertEnabled,
+                  onChanged: state.togglePreAlertEnabled,
                 ),
+                if (state.preAlertEnabled) ...[
+                  Divider(
+                    height: 1,
+                    color: Colors.white.withValues(alpha: 0.05),
+                  ),
+                  GlassSliderRow(
+                    title: 'مدة التنبيه قبل الأذان',
+                    icon: Icons.timer_outlined,
+                    value: state.preAlertMinutes,
+                    min: AppState.preAlertMinutesMin,
+                    max: AppState.preAlertMinutesMax,
+                    label: _preAlertLabel,
+                    onChanged: state.setPreAlertMinutes,
+                  ),
+                ],
                 Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
                 GlassSwitchRow(
                   title: 'تذكير سورة الكهف',
@@ -882,3 +901,7 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 }
+
+/// وصف مدة التنبيه قبل الأذان بالعربي (٠ = متوقف).
+String _preAlertLabel(int minutes) =>
+    minutes <= 0 ? 'متوقف' : arabicMinutes(minutes);

@@ -71,7 +71,8 @@ class AppState extends ChangeNotifier {
   bool ayahOnUnlock = true;
   bool salawatLoud = true;
   bool onlineMap;
-  bool preAlert = true;
+  bool preAlertEnabled = true;
+  int preAlertMinutes = preAlertMinutesDefault;
   bool glassMotion = true;
   bool paperMode = false;
   bool onLightScreen = true;
@@ -89,6 +90,19 @@ class AppState extends ChangeNotifier {
   String? prayerAreaName;
   final Set<String> completedPrayers = {};
   String _completedPrayersDay = '';
+
+  // ─── إعداد التنبيه قبل الأذان (٠–٣٠ دقيقة) ───────────────────────────────
+  /// حدود مدّة التنبيه قبل الأذان بالدقائق. ٠ يعني «متوقف» حتى لو العَلم مفتوح.
+  static const int preAlertMinutesMin = 0;
+  static const int preAlertMinutesMax = 30;
+  static const int preAlertMinutesDefault = 10;
+
+  /// القيمة الفعلية المستخدمة في الجدولة: ٠ لو العَلم مقفول، وإلا الدقائق المختارة.
+  int get effectivePreAlertMinutes =>
+      preAlertEnabled ? preAlertMinutes : 0;
+
+  /// توافق خلفي مع المفتاح القديم `preAlert` (عَلم مفتوح = فيه تنبيه).
+  bool get preAlert => preAlertEnabled && preAlertMinutes > 0;
 
   /// عدد أوراد الختمة المكتملة فعليًا (للتقويم)، ومنع تكرار ورد نفس اليوم.
   int completedWards = 0;
@@ -203,7 +217,18 @@ class AppState extends ChangeNotifier {
     final savedArea = _safeString(saved['prayerAreaName']);
     prayerAreaName = egyptAreaByName(savedArea) != null ? savedArea : null;
     onlineMap = asBool('onlineMap', onlineMap);
-    preAlert = asBool('preAlert', preAlert);
+    // ترحيل: النسخ القديمة كان فيها `preAlert` عَلمًا فقط. لو مفيش مفتاح
+    // دقائق، نعتبر العَلم القديم: true ⇒ ١٠ دقائق، false ⇒ تنبيه متوقف.
+    final savedPreAlert = saved['preAlert'];
+    if (saved['preAlertEnabled'] == null &&
+        saved['preAlertMinutes'] == null &&
+        savedPreAlert is bool) {
+      preAlertEnabled = savedPreAlert;
+    } else {
+      preAlertEnabled = asBool('preAlertEnabled', preAlertEnabled);
+    }
+    preAlertMinutes = asInt('preAlertMinutes', preAlertMinutes)
+        .clamp(preAlertMinutesMin, preAlertMinutesMax);
     glassMotion = asBool('glassMotion', glassMotion);
     paperMode = asBool('paperMode', paperMode);
     onLightScreen = asBool('onLightScreen', onLightScreen);
@@ -273,6 +298,8 @@ class AppState extends ChangeNotifier {
     'prayerAreaName': prayerAreaName,
     'onlineMap': onlineMap,
     'preAlert': preAlert,
+    'preAlertEnabled': preAlertEnabled,
+    'preAlertMinutes': preAlertMinutes,
     'glassMotion': glassMotion,
     'paperMode': paperMode,
     'onLightScreen': onLightScreen,
@@ -298,7 +325,8 @@ class AppState extends ChangeNotifier {
     'salawatLastInterval', 'quietHours', 'quietStartHour', 'quietEndHour',
     'salawatVoiceMode', 'azanEnabled', 'fridayKahf', 'adhkarReminder',
     'bookmarks', 'ayahOnUnlock', 'salawatLoud', 'prayerAreaName',
-    'onlineMap', 'preAlert', 'glassMotion', 'paperMode', 'onLightScreen',
+    'onlineMap', 'preAlert', 'preAlertEnabled', 'preAlertMinutes',
+    'glassMotion', 'paperMode', 'onLightScreen',
     'textScale', 'khatmaDays', 'onboarded', 'permissionsAsked',
     'completedPrayers', 'completedPrayersDay', 'completedWards',
     'lastWardDate', 'savedHadeeths',
@@ -428,7 +456,7 @@ class AppState extends ChangeNotifier {
     NotificationService.schedulePrayers(
       enabled: azanEnabled,
       area: prayerArea,
-      preAlert: preAlert,
+      preAlertMinutes: effectivePreAlertMinutes,
     );
     _commit();
   }
@@ -455,7 +483,7 @@ class AppState extends ChangeNotifier {
         NotificationService.schedulePrayers(
           enabled: azanEnabled,
           area: prayerArea,
-          preAlert: preAlert,
+          preAlertMinutes: effectivePreAlertMinutes,
         );
       }
       notifyListeners();
@@ -799,7 +827,7 @@ class AppState extends ChangeNotifier {
     NotificationService.schedulePrayers(
       enabled: value,
       area: prayerArea,
-      preAlert: preAlert,
+      preAlertMinutes: effectivePreAlertMinutes,
     );
     _commit();
   }
@@ -810,14 +838,29 @@ class AppState extends ChangeNotifier {
     _commit();
   }
 
-  void togglePreAlert(bool value) {
-    preAlert = value;
+  void togglePreAlert(bool value) => togglePreAlertEnabled(value);
+
+  void togglePreAlertEnabled(bool value) {
+    preAlertEnabled = value;
+    _reschedulePrayers();
+    _commit();
+  }
+
+  /// يضبط دقائق التنبيه قبل الأذان داخل المدى ٠–٣٠. القيمة > ٠ بتفعّل التنبيه.
+  void setPreAlertMinutes(int minutes) {
+    final clamped = minutes.clamp(preAlertMinutesMin, preAlertMinutesMax);
+    preAlertMinutes = clamped;
+    if (clamped > 0) preAlertEnabled = true;
+    _reschedulePrayers();
+    _commit();
+  }
+
+  void _reschedulePrayers() {
     NotificationService.schedulePrayers(
       enabled: azanEnabled,
       area: prayerArea,
-      preAlert: value,
+      preAlertMinutes: effectivePreAlertMinutes,
     );
-    _commit();
   }
 
   void toggleAyahOnUnlock(bool value) {
@@ -887,7 +930,8 @@ class AppState extends ChangeNotifier {
     salawatLoud = true;
     prayerAreaName = null;
     onlineMap = false;
-    preAlert = true;
+    preAlertEnabled = true;
+    preAlertMinutes = preAlertMinutesDefault;
     glassMotion = true;
     paperMode = false;
     onLightScreen = true;
@@ -972,7 +1016,7 @@ class AppState extends ChangeNotifier {
     await NotificationService.schedulePrayers(
       enabled: azanEnabled,
       area: prayerArea,
-      preAlert: preAlert,
+      preAlertMinutes: effectivePreAlertMinutes,
     );
     await NotificationService.setAyahUnlock(ayahOnUnlock);
   }

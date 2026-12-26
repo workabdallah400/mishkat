@@ -195,3 +195,63 @@ class GlassSettingRow extends StatelessWidget {
     );
   }
 }
+
+/// صفّ عنوان + سلايدر لمدة بالدقائق (يُظهر القيمة بالعربي).
+/// يُستخدم لتنبيه ما قبل الأذان ولاهتزاز الأذان.
+class GlassSliderRow extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final int value;
+  final int min;
+  final int max;
+  final String Function(int value) label;
+  final ValueChanged<int> onChanged;
+
+  const GlassSliderRow({
+    super.key,
+    required this.title,
+    required this.icon,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.label,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final clamped = value.clamp(min, max);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18, color: AppColors.textSecondary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(title, style: AppText.body.copyWith(fontSize: 14.5)),
+              ),
+              Text(
+                label(clamped),
+                style: AppText.label.copyWith(
+                  fontSize: 11,
+                  color: AppColors.goldLight,
+                ),
+              ),
+            ],
+          ),
+          Slider(
+            value: clamped.toDouble(),
+            min: min.toDouble(),
+            max: max.toDouble(),
+            divisions: max > min ? max - min : null,
+            label: label(clamped),
+            onChanged: (v) => onChanged(v.round()),
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -115,14 +115,16 @@ class NotificationService {
     required bool enabled,
     required int days,
     EgyptArea? area,
-    required bool preAlert,
+    int preAlertMinutes = 10,
   }) => {
     'enabled': enabled,
     'days': days,
     'latitude': area?.lat ?? defaultLatitude,
     'longitude': area?.lon ?? defaultLongitude,
     'areaName': area?.name ?? 'القاهرة',
-    'preAlert': preAlert,
+    // نحافظ على العَلم القديم للتوافق مع Kotlin القديم، ونضيف الدقائق الفعلية.
+    'preAlert': preAlertMinutes > 0,
+    'preAlertMinutes': preAlertMinutes,
   };
 
   /// عنوان تنبيه قبل الصلاة (ص١): «اقترب وقت الفجر».
@@ -138,14 +140,14 @@ class NotificationService {
     bool enabled = true,
     int days = 30,
     EgyptArea? area,
-    bool preAlert = true,
+    int preAlertMinutes = 10,
   }) async {
     try {
       final config = prayerConfig(
         enabled: enabled,
         days: days,
         area: area,
-        preAlert: preAlert,
+        preAlertMinutes: preAlertMinutes,
       );
       if (!enabled) {
         await _channel.invokeMethod('schedulePrayers', {
@@ -155,7 +157,7 @@ class NotificationService {
         return;
       }
       await _channel.invokeMethod('schedulePrayers', {
-        'prayers': _buildPrayers(days, area, preAlert: preAlert),
+        'prayers': _buildPrayers(days, area, preAlertMinutes: preAlertMinutes),
         'config': config,
       });
     } catch (e) {
@@ -583,13 +585,13 @@ class NotificationService {
   static List<Map<String, Object>> buildPrayersForTesting(
     int days,
     EgyptArea? area, {
-    bool preAlert = true,
-  }) => _buildPrayers(days, area, preAlert: preAlert);
+    int preAlertMinutes = 10,
+  }) => _buildPrayers(days, area, preAlertMinutes: preAlertMinutes);
 
   static List<Map<String, Object>> _buildPrayers(
     int days,
     EgyptArea? area, {
-    bool preAlert = true,
+    int preAlertMinutes = 10,
   }) {
     final out = <Map<String, Object>>[];
     final now = appNow();
@@ -602,7 +604,7 @@ class NotificationService {
         final p = list[i];
         if (!p.isPrayer) continue;
         if (!p.at.isAfter(now)) continue;
-        final preAt = p.at.subtract(const Duration(minutes: 10));
+        final preAt = p.at.subtract(Duration(minutes: preAlertMinutes));
         final item = <String, Object>{
           'id': 100 + d * 10 + i,
           'timeMillis': p.at.millisecondsSinceEpoch,
@@ -610,7 +612,7 @@ class NotificationService {
           'body': '${p.name} — ${timeLabel(p.at)}. تقبّل الله.',
           'preTitle': prePrayerTitle(p.name),
         };
-        if (preAlert && preAt.isAfter(now)) {
+        if (preAlertMinutes > 0 && preAt.isAfter(now)) {
           item['preTimeMillis'] = preAt.millisecondsSinceEpoch;
         }
         out.add(item);
