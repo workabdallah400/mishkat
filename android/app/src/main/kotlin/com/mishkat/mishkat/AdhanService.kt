@@ -18,6 +18,9 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -152,6 +155,10 @@ class AdhanService : Service() {
     /// المستخدم ما يشوفش شاشة أذان اتنين فوق بعض.
     private var usingOverlay = false
 
+    /// الاهتزاز المصاحب للأذان (لو المستخدم مفعّله). بيتوقف مع إيقاف الأذان
+    /// أو بعد المدّة القصوى اللي اختارها، أيهما أسبق.
+    private var vibrator: Vibrator? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -189,6 +196,7 @@ class AdhanService : Service() {
             return START_NOT_STICKY
         }
         playAdhan()
+        startVibration()
         return START_NOT_STICKY
     }
 
@@ -420,6 +428,55 @@ class AdhanService : Service() {
         handler.postDelayed(ticker, 80L)
     }
 
+    /// يبدأ اهتزاز الأذان لو المستخدم مفعّله: نمط منتظم خفيف يتكرّر،
+    /// بيتوقف مع إيقاف الأذان أو بعد المدّة القصوى (١–٣٠ دقيقة).
+    ///
+    /// مستقل عن وضع الرنين — النظام بيهزّ حتى لو الجهاز صامت، وبنستخدم
+    /// `USAGE_ALARM` عشان ما يتأثرش بإعداد «اللمس» في الجهاز.
+    private fun startVibration() {
+        stopVibration()
+        if (!NotificationScheduler.isAdhanVibration(this)) return
+        val minutes =
+            NotificationScheduler.adhanVibrationMinutes(this).coerceIn(1, 30)
+        // نمط: انتظار ٠، هزّة ٩٠٠، سكون ٦٠٠ — يتكرّر (index 0) لحد الميعاد.
+        val pattern = longArrayOf(0, 900, 600)
+        try {
+            val v = if (Build.VERSION.SDK_INT >= 31) {
+                (getSystemService(VIBRATOR_MANAGER_SERVICE) as? VibratorManager)
+                    ?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(VIBRATOR_SERVICE) as? Vibrator
+            } ?: return
+            vibrator = v
+            if (Build.VERSION.SDK_INT >= 26) {
+                v.vibrate(
+                    VibrationEffect.createWaveform(pattern, 0),
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                v.vibrate(pattern, 0)
+            }
+            // سقف زمني: نوقف بعد المدّة المختارة حتى لو الأذان أطول.
+            handler.postDelayed({ stopVibration() }, minutes * 60_000L)
+        } catch (e: Exception) {
+            Log.w(TAG, "vibration failed", e)
+        }
+    }
+
+    private fun stopVibration() {
+        val v = vibrator ?: return
+        vibrator = null
+        try {
+            v.cancel()
+        } catch (_: Exception) {
+        }
+    }
+
     private fun finish() {
         if (finishing) return
         finishing = true
@@ -431,6 +488,7 @@ class AdhanService : Service() {
         currentPhrase = null
         AdhanOverlay.dismiss(this)
         handler.removeCallbacksAndMessages(null)
+        stopVibration()
         releasePlayer()
         abandonFocus()
         try {
@@ -508,6 +566,7 @@ class AdhanService : Service() {
         currentPhrase = null
         AdhanOverlay.dismiss(this)
         handler.removeCallbacksAndMessages(null)
+        stopVibration()
         releasePlayer()
         abandonFocus()
         super.onDestroy()

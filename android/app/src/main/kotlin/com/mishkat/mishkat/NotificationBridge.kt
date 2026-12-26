@@ -305,6 +305,14 @@ object NotificationBridge {
                             }.start()
                         }
 
+                        "setAdhanVibration" -> {
+                            val enabled = call.argument<Boolean>("enabled") ?: false
+                            val minutes =
+                                (call.argument<Number>("durationMinutes") ?: 30).toInt()
+                            NotificationScheduler.setAdhanVibration(this, enabled, minutes)
+                            result.success(true)
+                        }
+
                         "setSalawatLoud" -> {
                             val enabled = call.argument<Boolean>("enabled") ?: true
                             NotificationScheduler.setSalawatLoud(this, enabled)

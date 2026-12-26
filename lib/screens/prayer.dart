@@ -267,6 +267,34 @@ class _PrayerScreenState extends State<PrayerScreen> {
                     height: 1,
                     color: Colors.white.withValues(alpha: 0.05),
                   ),
+                  GlassSwitchRow(
+                    title: 'اهتزاز مع الأذان',
+                    subtitle: state.adhanVibration
+                        ? 'يهتزّ حتى ${arabicMinutes(state.adhanVibrationDuration)} كحد أقصى'
+                        : 'اهتزاز الجهاز مع صوت الأذان',
+                    icon: Icons.vibration_rounded,
+                    value: state.adhanVibration,
+                    onChanged: state.toggleAdhanVibration,
+                  ),
+                  if (state.adhanVibration) ...[
+                    Divider(
+                      height: 1,
+                      color: Colors.white.withValues(alpha: 0.05),
+                    ),
+                    GlassSliderRow(
+                      title: 'مدة الاهتزاز',
+                      icon: Icons.timer_outlined,
+                      value: state.adhanVibrationDuration,
+                      min: AppState.adhanVibrationDurationMin,
+                      max: AppState.adhanVibrationDurationMax,
+                      label: arabicMinutes,
+                      onChanged: state.setAdhanVibrationDuration,
+                    ),
+                  ],
+                  Divider(
+                    height: 1,
+                    color: Colors.white.withValues(alpha: 0.05),
+                  ),
                   GlassSettingRow(
                     title: 'صوت الأذان',
                     subtitle: 'أصوات مصرية وعربية — اسمع واختار',

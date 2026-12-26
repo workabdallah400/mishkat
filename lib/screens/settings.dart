@@ -287,6 +287,31 @@ class SettingsScreen extends StatelessWidget {
                 ],
                 Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
                 GlassSwitchRow(
+                  title: 'اهتزاز مع الأذان',
+                  subtitle: state.adhanVibration
+                      ? 'يهتزّ مع الأذان حتى ${_vibrationLabel(state.adhanVibrationDuration)} كحد أقصى'
+                      : 'اهتزاز الجهاز مع صوت الأذان',
+                  icon: Icons.vibration_rounded,
+                  value: state.adhanVibration,
+                  onChanged: state.toggleAdhanVibration,
+                ),
+                if (state.adhanVibration) ...[
+                  Divider(
+                    height: 1,
+                    color: Colors.white.withValues(alpha: 0.05),
+                  ),
+                  GlassSliderRow(
+                    title: 'مدة الاهتزاز',
+                    icon: Icons.timer_outlined,
+                    value: state.adhanVibrationDuration,
+                    min: AppState.adhanVibrationDurationMin,
+                    max: AppState.adhanVibrationDurationMax,
+                    label: _vibrationLabel,
+                    onChanged: state.setAdhanVibrationDuration,
+                  ),
+                ],
+                Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
+                GlassSwitchRow(
                   title: 'تذكير سورة الكهف',
                   subtitle: 'كل يوم جمعة الساعة ١٠ صباحًا',
                   icon: Icons.auto_awesome_outlined,
@@ -905,3 +930,6 @@ class SettingsScreen extends StatelessWidget {
 /// وصف مدة التنبيه قبل الأذان بالعربي (٠ = متوقف).
 String _preAlertLabel(int minutes) =>
     minutes <= 0 ? 'متوقف' : arabicMinutes(minutes);
+
+/// وصف مدة اهتزاز الأذان بالعربي.
+String _vibrationLabel(int minutes) => arabicMinutes(minutes);

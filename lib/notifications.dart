@@ -343,6 +343,22 @@ class NotificationService {
     }
   }
 
+  /// اهتزاز الأذان: مفتاح ومدّة قصوى بالدقائق (١–٣٠). الاهتزاز مستقل عن وضع
+  /// الرنين — بيهزّ مهما كان الصامت، وبطفي نفسه بعد المدّة أو مع إيقاف الأذان.
+  static Future<void> setAdhanVibration(
+    bool enabled,
+    int durationMinutes,
+  ) async {
+    try {
+      await _channel.invokeMethod('setAdhanVibration', {
+        'enabled': enabled,
+        'durationMinutes': durationMinutes,
+      });
+    } catch (e) {
+      _recordScheduleError('setAdhanVibration', e);
+    }
+  }
+
   /// «اختبار الآن»: ينطق ويهزّ دايمًا، ويتخطى أوقات الهدوء.
   static Future<void> testSalawatNow() async {
     try {

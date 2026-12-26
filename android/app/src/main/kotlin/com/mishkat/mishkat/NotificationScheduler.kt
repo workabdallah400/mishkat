@@ -53,6 +53,8 @@ object NotificationScheduler {
     const val ADHKAR_EVENING_ID = 900012
     private const val KEY_KAHF_ENABLED = "kahf_enabled"
     private const val KEY_ADHKAR_ENABLED = "adhkar_enabled"
+    private const val KEY_ADHAN_VIBRATION = "adhan_vibration"
+    private const val KEY_ADHAN_VIBRATION_MINUTES = "adhan_vibration_minutes"
 
     // إعدادات حساب المواقيت أصليةً (ع٢): Dart بيخزّنها عند كل جدولة عشان
     // الجهاز يعيد الحساب لوحده بعد ٣٠ يوم أو تغيير المنطقة الزمنية.
@@ -61,6 +63,7 @@ object NotificationScheduler {
     private const val KEY_PRAYER_LONGITUDE = "prayer_longitude"
     private const val KEY_PRAYER_AREA_NAME = "prayer_area_name"
     private const val KEY_PRAYER_PRE_ALERT = "prayer_pre_alert"
+    private const val KEY_PRAYER_PRE_ALERT_MINUTES = "prayer_pre_alert_minutes"
     private const val KEY_PRAYER_DAYS = "prayer_days"
     private const val KEY_PRAYER_TIMEZONE = "prayer_timezone_id"
 
@@ -215,9 +218,13 @@ object NotificationScheduler {
     }
 
     private fun savePrayerConfig(ctx: Context, config: Map<String, Any?>) {
+        // الدقائق هي المصدر الأساسي؛ العَلم القديم يُستخدم كترحيل فقط.
+        val minutes = (config["preAlertMinutes"] as? Number)?.toInt()
+            ?: if ((config["preAlert"] as? Boolean) == false) 0 else 10
         val editor = prefs(ctx).edit()
             .putBoolean(KEY_PRAYER_ENABLED, config["enabled"] as? Boolean ?: false)
             .putBoolean(KEY_PRAYER_PRE_ALERT, config["preAlert"] as? Boolean ?: true)
+            .putInt(KEY_PRAYER_PRE_ALERT_MINUTES, minutes.coerceIn(0, 30))
             .putInt(
                 KEY_PRAYER_DAYS,
                 ((config["days"] as? Number)?.toInt() ?: 30).coerceIn(1, 60),
@@ -254,6 +261,8 @@ object NotificationScheduler {
         // نلغي أي جدولة قديمة الأول، عشان إيقاف الأذان يشتغل فعليًا.
         cancelStoredPrayers(ctx)
 
+        val preAlertMinutes =
+            prefs(ctx).getInt(KEY_PRAYER_PRE_ALERT_MINUTES, 10).coerceIn(0, 30)
         val arr = JSONArray()
         val now = System.currentTimeMillis()
         for (p in prayers) {
@@ -274,12 +283,14 @@ object NotificationScheduler {
             arr.put(obj)
             scheduleAlarm(ctx, id, time, title, body, "prayer", 0)
             if (preTime != null && preTime > now) {
+                val label = if (preAlertMinutes >= 30) "نصف ساعة"
+                else "${arabicDigits(preAlertMinutes.toString())} دقائق"
                 scheduleAlarm(
                     ctx,
                     id + 10_000,
                     preTime,
                     preTitle,
-                    "باقي ١٠ دقائق على الأذان",
+                    "باقي $label على الأذان",
                     "pre_prayer",
                     0,
                 )
@@ -363,6 +374,8 @@ object NotificationScheduler {
             return null
         }
         val preAlert = p.getBoolean(KEY_PRAYER_PRE_ALERT, true)
+        val preAlertMinutes =
+            p.getInt(KEY_PRAYER_PRE_ALERT_MINUTES, 10).coerceIn(0, 30)
         // ترتيب الصلاة في قائمة اليوم (الشروق ١ مش صلاة وبيتخطى).
         val definitions = listOf(
             Triple(0, "fajr", "الفجر"),
@@ -407,8 +420,10 @@ object NotificationScheduler {
                 item["title"] = "حان وقت $name"
                 item["body"] = "$name — ${timeLabel(at)}. تقبّل الله."
                 item["preTitle"] = "اقترب وقت $name"
-                val preTime = at.timeInMillis - 10 * 60_000L
-                if (preAlert && preTime > now) item["preTimeMillis"] = preTime
+                val preTime = at.timeInMillis - preAlertMinutes * 60_000L
+                if (preAlert && preAlertMinutes > 0 && preTime > now) {
+                    item["preTimeMillis"] = preTime
+                }
                 out.add(item)
             }
         }
@@ -489,6 +504,20 @@ object NotificationScheduler {
 
     fun isSalawatLoud(ctx: Context): Boolean =
         prefs(ctx).getBoolean(KEY_SALAWAT_LOUD, true)
+
+    /// اهتزاز الأذان: مفتاح ومدّة قصوى بالدقائق (١–٣٠).
+    fun setAdhanVibration(ctx: Context, enabled: Boolean, minutes: Int) {
+        prefs(ctx).edit()
+            .putBoolean(KEY_ADHAN_VIBRATION, enabled)
+            .putInt(KEY_ADHAN_VIBRATION_MINUTES, minutes.coerceIn(1, 30))
+            .apply()
+    }
+
+    fun isAdhanVibration(ctx: Context): Boolean =
+        prefs(ctx).getBoolean(KEY_ADHAN_VIBRATION, false)
+
+    fun adhanVibrationMinutes(ctx: Context): Int =
+        prefs(ctx).getInt(KEY_ADHAN_VIBRATION_MINUTES, 30).coerceIn(1, 30)
 
     /// أوقات الهدوء: توقف صوت التذكير فقط بين [start] و[end] (افتراضيًا ١١م – ٦ص).
     fun setQuietHours(ctx: Context, enabled: Boolean) {

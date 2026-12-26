@@ -73,6 +73,8 @@ class AppState extends ChangeNotifier {
   bool onlineMap;
   bool preAlertEnabled = true;
   int preAlertMinutes = preAlertMinutesDefault;
+  bool adhanVibration = false;
+  int adhanVibrationDuration = adhanVibrationDurationDefault;
   bool glassMotion = true;
   bool paperMode = false;
   bool onLightScreen = true;
@@ -103,6 +105,11 @@ class AppState extends ChangeNotifier {
 
   /// توافق خلفي مع المفتاح القديم `preAlert` (عَلم مفتوح = فيه تنبيه).
   bool get preAlert => preAlertEnabled && preAlertMinutes > 0;
+
+  // ─── اهتزاز الأذان (مدّة قصوى بالدقائق) ──────────────────────────────────
+  static const int adhanVibrationDurationMin = 1;
+  static const int adhanVibrationDurationMax = 30;
+  static const int adhanVibrationDurationDefault = 30;
 
   /// عدد أوراد الختمة المكتملة فعليًا (للتقويم)، ومنع تكرار ورد نفس اليوم.
   int completedWards = 0;
@@ -229,6 +236,11 @@ class AppState extends ChangeNotifier {
     }
     preAlertMinutes = asInt('preAlertMinutes', preAlertMinutes)
         .clamp(preAlertMinutesMin, preAlertMinutesMax);
+    adhanVibration = asBool('adhanVibration', adhanVibration);
+    adhanVibrationDuration = asInt(
+      'adhanVibrationDuration',
+      adhanVibrationDuration,
+    ).clamp(adhanVibrationDurationMin, adhanVibrationDurationMax);
     glassMotion = asBool('glassMotion', glassMotion);
     paperMode = asBool('paperMode', paperMode);
     onLightScreen = asBool('onLightScreen', onLightScreen);
@@ -300,6 +312,8 @@ class AppState extends ChangeNotifier {
     'preAlert': preAlert,
     'preAlertEnabled': preAlertEnabled,
     'preAlertMinutes': preAlertMinutes,
+    'adhanVibration': adhanVibration,
+    'adhanVibrationDuration': adhanVibrationDuration,
     'glassMotion': glassMotion,
     'paperMode': paperMode,
     'onLightScreen': onLightScreen,
@@ -326,6 +340,7 @@ class AppState extends ChangeNotifier {
     'salawatVoiceMode', 'azanEnabled', 'fridayKahf', 'adhkarReminder',
     'bookmarks', 'ayahOnUnlock', 'salawatLoud', 'prayerAreaName',
     'onlineMap', 'preAlert', 'preAlertEnabled', 'preAlertMinutes',
+    'adhanVibration', 'adhanVibrationDuration',
     'glassMotion', 'paperMode', 'onLightScreen',
     'textScale', 'khatmaDays', 'onboarded', 'permissionsAsked',
     'completedPrayers', 'completedPrayersDay', 'completedWards',
@@ -863,6 +878,26 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  void toggleAdhanVibration(bool value) {
+    adhanVibration = value;
+    _syncAdhanVibration();
+    _commit();
+  }
+
+  void setAdhanVibrationDuration(int minutes) {
+    adhanVibrationDuration =
+        minutes.clamp(adhanVibrationDurationMin, adhanVibrationDurationMax);
+    _syncAdhanVibration();
+    _commit();
+  }
+
+  void _syncAdhanVibration() {
+    NotificationService.setAdhanVibration(
+      adhanVibration,
+      adhanVibrationDuration,
+    );
+  }
+
   void toggleAyahOnUnlock(bool value) {
     ayahOnUnlock = value;
     NotificationService.setAyahUnlock(value);
@@ -932,6 +967,8 @@ class AppState extends ChangeNotifier {
     onlineMap = false;
     preAlertEnabled = true;
     preAlertMinutes = preAlertMinutesDefault;
+    adhanVibration = false;
+    adhanVibrationDuration = adhanVibrationDurationDefault;
     glassMotion = true;
     paperMode = false;
     onLightScreen = true;
@@ -1019,6 +1056,10 @@ class AppState extends ChangeNotifier {
       preAlertMinutes: effectivePreAlertMinutes,
     );
     await NotificationService.setAyahUnlock(ayahOnUnlock);
+    await NotificationService.setAdhanVibration(
+      adhanVibration,
+      adhanVibrationDuration,
+    );
   }
 
   /// حذف كل البيانات بقرار صريح. الترتيب المتزامن مهم: إنهاء الحماية
