@@ -1,6 +1,6 @@
 # مواد المتجر — مِشكاة
 
-> آخر تحديث: ٢٠٢٦-١٢-٢٧ · الإصدار: `1.0.3+4`
+> آخر تحديث: ٢٠٢٦-١٢-٢٧ · الإصدار: `1.0.4+5`
 
 كل الملفات الجاهزة للرفع في مجلد `store/`:
 
@@ -46,6 +46,10 @@
 - الرابط المتوقّع: `https://workabdallah400.github.io/mishkat/privacy.html`
 - تُنشر من مجلد `site/` على فرع `main` — لا يُنشر أي ملف آخر من `docs/`
   (مستندات داخلية لا تصلح للنشر).
+- **مطلوب مرة واحدة:** فعّل GitHub Pages من Settings ← Pages ← Source:
+  **GitHub Actions**. توكن الـworkflow مش مسموح له ينشئ موقع Pages بنفسه
+  (`Resource not accessible by integration`)، فبعد التفعيل بينشر الـworkflow
+  تلقائيًا (أو شغّله يدويًا من Actions ← Deploy site ← Run workflow).
 
 ## قائمة رفع Play Console
 

@@ -1,7 +1,7 @@
 # خطة التظبيط والرفع — مِشكاة
 
 > الهدف: التطبيق يطلع لـ Google Play نظيف ومطابق، والكود يترفع على GitHub بترتيب.
-> آخر commit: `99641b4` (2026-12-13) · 89 ملف متغيّر/جديد · الإصدار `1.0.0+1`
+> آخر تحديث: ٢٠٢٦-١٢-٢٧ · الإصدار الحالي `1.0.4+5` · كل commits الخطة مرفوعة على `origin/main`
 
 ---
 
@@ -70,15 +70,15 @@
 
 | # | العنصر | الحالة | الإجراء |
 |---|--------|--------|--------|
-| **1** | `preAlert` bool→minutes(0..30) migration **CRITICAL** | ⚠️ **مُدرج** في المرحلة ٢.٢ أعلاه. | اكتمل عند التطبيق. |
-| **2** | `_commit()` fires unawaited `_persist()` — race condition **CRITICAL** | ⚠️ **مدرج** في التدقيق (لا علاقة له بالميزات الجديدة). | Option A: `await _persist()` في `_commit()` وجعل `mutators async`. Option B: تراكم mutations في queue ودفع batch persist. **قرار:** لن نُغير السلوك الآن حفاظًا على التوافق، لكن سنسجّل warning في `analysis_options.yaml`. |
+| **1** | `preAlert` bool→minutes(0..30) migration **CRITICAL** | ✅ **منجز** في `2b30e70`. | ترحيل القيمة القديمة: true⇒١٠ دقائق، false⇒٠. |
+| **2** | `_commit()` fires unawaited `_persist()` — race condition **CRITICAL** | ✅ **موثَّق** (قرار مقصود) — تحذير في `analysis_options.yaml`. | Option A: `await _persist()` في `_commit()` وجعل `mutators async`. Option B: تراكم mutations في queue ودفع batch persist. **قرار:** لن نُغير السلوك الآن حفاظًا على التوافق، لكن سنسجّل warning في `analysis_options.yaml`. |
 | **3** | `HisnData` loads + parses JSON on main thread **CRITICAL** | ✅ **منجز** في `e1a0336`. | التحليل بقى في isolate عبر `compute`. |
-| **4** | Systematic error‑handling inconsistency in `notifications.dart` **MAJOR** | ⚠️ **مدرج** في التدقيق. | **مدرج** في المرحلة ٢.٦ (توحيد رسائل الخطأ). |
-| **5** | `_PrayerHero` does not rebuild when `azanEnabled`/`preAlert` changes **MAJOR** | ⚠️ **مدرج** في التدقيق. | **مدرج** في المرحلة ٢.٢ (تعديل `_PrayerHero` لاستقبال القيم الجديدة). |
-| **6** | `analysis_options.yaml` uses default Flutter lints — `avoid_print` disabled **MAJOR** | ⚠️ **مدرج**. | **مدرج**: تم تمكين `unawaited_futures`, `avoid_print`, `always_declare_return_types`, `prefer_final_fields`. |
+| **4** | Systematic error‑handling inconsistency in `notifications.dart` **MAJOR** | ✅ **منجز** (`1.0.4+5`). | كل دوال الجدولة/الإعداد بقت تبلّغ عبر `_recordScheduleError` (setAyahIndex · setAyahUnlock · setSalawatVoiceMode · setAdhanVoice · setReciter · stopAdhan). |
+| **5** | `_PrayerHero` does not rebuild when `azanEnabled`/`preAlert` changes **MAJOR** | ✅ **منجز** في `2b30e70` / `cf1d955`. | `_PrayerHero` بيستقبل `azanEnabled` و`preAlertEnabled` و`preAlertMinutes` والشارات الحيّة بتتحدّث. |
+| **6** | `analysis_options.yaml` uses default Flutter lints — `avoid_print` disabled **MAJOR** | ✅ **منجز** (`1.0.4+5`). | تم تمكين `unawaited_futures`, `avoid_print`, `always_declare_return_types`, `prefer_final_fields` مع إصلاح كل الملاحظات العشرة الناتجة. |
 | **7** | Hadeeth search has no debounce on UI thread **MAJOR** | ✅ **منجز** في `e1a0336`. | debounce 250ms في الشاشتين. |
 | **8** | `DiagnosticsScreen` has 5‑second timeout that silently shows empty state **MAJOR** | ✅ **منجز** في `e1a0336`. | مهلة ١٠ ثوانٍ + رسالة تأخير بعد ٤ ثوانٍ + زر إعادة محاولة. |
-| **9** | No test file for `DiagnosticsScreen` **MINOR** | ⚠️ **مدرج**. | **مدرج**: إضافة `test/diagnostics_test.dart`. |
+| **9** | No test file for `DiagnosticsScreen` **MINOR** | ✅ **منجز** (`1.0.4+5`). | `test/diagnostics_test.dart` — ٣ اختبارات: التحميل الناجح، رسالة التأخير بعد ٤ ثوانٍ، الفشل وإعادة المحاولة. |
 | **10** | No persistence round‑trip test for `savedHadeeths` key **MINOR** | ✅ **منجز** في `e1a0336`. | اختبار ذهاب وعودة في `state_restore_test.dart`. |
 | **11** | `Store.load()` corruption rescue parses JSON on main thread **MINOR** | ⚠️ **مدرج**. | **لا変更** (low priority). |
 | **12** | `_buildPrayers` generates prayer IDs with collision potential **MINOR** | ⚠️ **مدرج**. | **لا変更** (speculative). |
@@ -104,7 +104,7 @@
 
 | الملف | الإجراء |
 |--------|---------|
-| `pubspec.yaml` | `1.0.3+4` — اسم الإصدار الأساسي ثابت، و`versionCode` يزيد واحدًا لكل دفعة. |
+| `pubspec.yaml` | `1.0.4+5` — اسم الإصدار الأساسي ثابت، و`versionCode` يزيد واحدًا لكل دفعة. |
 | `android/app/build.gradle.kts` | لا حاجة لتغيير يدوي؛ `flutter.versionCode` تُجلب من `pubspec`. |
 | **Commit message** | رقم الإصدار مدموج في الـcommit الذي يخصّه، لا commit منفصل. |
 
@@ -126,7 +126,7 @@
 ## المرحلة ٤ — التوقيع والبناء
 
 - [x] تأكيد بيانات `key.properties` صحيحة ✅ (ومتجاهل من git).
-- [x] `flutter build appbundle --release` (AAB للمتجر) + `flutter build apk --release` (تثبيت يدوي للاختبار) — **تم ٢٠٢٦-١٢-٢٧** (`dist/mishkat-1.0.3+4.aab` ٦٢٫٧MB · `.apk` ٦٤٫١MB).
+- [x] `flutter build appbundle --release` (AAB للمتجر) + `flutter build apk --release` (تثبيت يدوي للاختبار) — **تم ٢٠٢٦-١٢-٢٧** (`dist/mishkat-1.0.4+5.aab` ٦٢٫٧MB · `.apk` ٦٤٫١MB). النسخة الأقدم `1.0.3+4` محفوظة كذلك في `dist/` — للرفع استخدم `1.0.4+5`.
 - [x] التحقق من التوقيع: `apksigner verify --print-certs` ⇒ `CN=Mishkat` · SHA-256 `4361d9a0…7a57ef3`.
 - [x] فحص الحجم وخط الأساس (مقارنة قبل/بعد) — **جميع الأصول < 100 MB** (hadeeth.json 13.8 MB، остальные صغيرة).
 - [x] نسخ الـ AAB لمجلد مستقل بتاريخ واضح (`dist/`).
@@ -150,6 +150,9 @@
 - [x] نص جاهز من `docs/SECURITY.md`.
 - [x] نشره على رابط عام — `site/privacy.html` + `.github/workflows/pages.yml` (GitHub Pages)
   → `https://workabdallah400.github.io/mishkat/privacy.html`.
+- [ ] تفعيل GitHub Pages مرة واحدة: Settings → Pages → Build and deployment → Source: **GitHub Actions**
+  (توكن الـworkflow مش مسموح له ينشئ موقع Pages تلقائيًا: `Resource not accessible by integration`).
+  بعد التفعيل الـworkflow بينشر تلقائيًا على `https://workabdallah400.github.io/mishkat/privacy.html`.
 - [ ] وضعه في Play Console (لصق الرابط) — خطوة يدوية منك.
 
 ---
@@ -174,7 +177,11 @@
 | 1️⃣2️⃣ | `fix: نبضة شبكة أمان مستقلة` | AlarmManager كل ٤٥ دقيقة | ✅ `21fc6d0` |
 | 1️⃣3️⃣ | `perf: تحميل الحصن في isolate + تأخير البحث + تشخيص` | أداء + اختبار ذهاب وعودة | ✅ `e1a0336` · 1.0.3+4 |
 | 1️⃣4️⃣ | `docs: حالة التنفيذ وخطة البناء` | تحديث هذه الخطة | جارٍ |
-| 1️⃣5️⃣ | **push** (بعد **مراجعة** منك) | `git push origin main` | (تحتاج موافقتك) |
+| 1️⃣5️⃣ | **push** `30d2629` | أول رفعة: كل الكوميتات السابقة | ✅ `99641b4..30d2629` |
+| 1️⃣6️⃣ | `chore: عزل اختبارات الـgolden عن CI` | وسم `golden` + `--exclude-tags golden` | ✅ `9e8f228` |
+| 1️⃣7️⃣ | `fix(docs): إزالة كلمة سر الـkeystore` | حذف السر من SECURITY.md | ✅ `4f00c2c` |
+| 1️⃣8️⃣ | `docs: مواد المتجر وسياسة الخصوصية و GitHub Pages` | `store/` + `tool/` + `site/` | ✅ `863e706` |
+| 1️⃣9️⃣ | `chore: تمكين قواعد التحليل وتوحيد أخطاء الجدولة` | lints + `diagnostics_test` + 1.0.4+5 | ✅ `cbcf429` |
 
 ---
 

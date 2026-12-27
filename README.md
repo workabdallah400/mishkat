@@ -31,6 +31,8 @@
 - **الموقع لا يغادر الجهاز**: يُستخدم فقط لحساب أقرب مسجد ومحافظة المواقيت، ولا يُخزَّن ولا يُرسَل.
 - **الخريطة الأونلاين مطفية افتراضياً**: التطبيق يعمل أوفلاين 100% من أول تشغيل، ولا يفتح اتصالاً إلا لو المستخدم فعّل الخريطة بنفسه من الإعدادات (بلاطات Esri/OSM)، أو طلب تحميل تلاوة صوتية (تُجلب وتُخزَّن على الجهاز).
 - حذف البيانات من شاشة «المزيد»، أو بإزالة التطبيق.
+- نص سياسة الخصوصية المنشور: [`site/privacy.html`](site/privacy.html) — الرابط العام بعد تفعيل GitHub Pages:
+  `https://workabdallah400.github.io/mishkat/privacy.html`.
 
 ---
 
@@ -62,9 +64,13 @@ assets/
 ```bash
 flutter pub get
 flutter run                 # تشغيل على جهاز/محاكي
-flutter test                # ٩٦ اختبارًا (مواقيت، مصحف، مساجد، أذكار، أحاديث، إشعارات، ذهبية)
+flutter test --exclude-tags golden   # ١١١ اختبارًا (مواقيت، مصحف، مساجد، أذكار، أحاديث، إشعارات، تشخيص)
+flutter test --tags golden [--update-goldens]   # اللقطات البصرية (محليًا — تختلف بين Windows وLinux)
 dart analyze lib test
 ```
+
+> ملاحظة: `flutter analyze` بيتعطّل على المسار العربي `E:\ديني`، فاستخدم `dart analyze lib test`.
+> تفاصيل البناء على مسار ASCII وخطوات التوقيع في [`docs/BUILD.md`](docs/BUILD.md).
 
 بناء نسخة الإصدار:
 
@@ -74,6 +80,7 @@ flutter build appbundle --release
 ```
 
 > التوقيع يحتاج `android/key.properties` ومفتاحًا خاصًا **غير مضمَّنين** في المستودع.
+> مواد المتجر (الأيقونة والـFeature Graphic واللقطات) وسياسة الخصوصية في [`docs/STORE.md`](docs/STORE.md).
 
 ---
 
@@ -89,6 +96,7 @@ flutter build appbundle --release
 | حدود المناطق والمحافظات | COD-AB Egypt (HDX/CAPMAS) | CC BY-IGO |
 | الخطوط | Amiri · IBM Plex Sans Arabic | SIL OFL 1.1 |
 | تسجيلات الأذان | Internet Archive · Wikimedia Commons | Public Domain |
+| تسجيلات الصلاة على النبي (`salawat1-3.mp3`) | **المصدر غير موثَّق بعد** — انظر `assets/ATTRIBUTION.txt` قسم ٤ج | يجب توثيقه أو استبداله قبل الرفع التجاري |
 | حساب المواقيت | خوارزمية داخلية، مُتحقَّق منها مقابل Aladhan (طريقة الهيئة المصرية) | — |
 
 الإسناد الكامل داخل التطبيق في صفحة **التراخيص** وفي [`assets/ATTRIBUTION.txt`](assets/ATTRIBUTION.txt)، ومصادر المحتوى وحالتها في [`docs/RESEARCH.md`](docs/RESEARCH.md).
