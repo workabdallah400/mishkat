@@ -137,9 +137,9 @@
 
 ## المرحلة ٥ — مواد المتجر
 
-- [ ] **أيقونة 512 × 512 png** — **غير موجود** → **مطلوب** (إضافة `ic_launcher.png` 512px في `mipmap-anydpi-v26/`).
-- [ ] **Feature Graphic 1024 × 500 png** — **غير موجود** → **مطلوب**.
-- [ ] **4‑8 اسكرين شوت للهاتف** — **غير موجود** → **مطلوب** (دقة ≥ 1080px).
+- [x] **أيقونة 512 × 512 png** — ✅ `store/icon_512.png`.
+- [x] **Feature Graphic 1024 × 500 png** — ✅ `store/feature_graphic_1024x500.png`.
+- [x] **4‑8 اسكرين شوت للهاتف** — ✅ ٨ لقطات 1080×1920 في `store/screenshots/` (`docs/STORE.md`).
 - [x] اسم قصير + وصف قصير (80 حرف) + وصف كامل — **جاهز**.
 - [x] نشاطة التحرير المطلوبة في `PLAY-CONSOLE.md` (Data Safety / Content rating / Target audience) — **جاهز** (يحتاج تحديث للإضافة الجديدة).
 
@@ -148,8 +148,9 @@
 ## المرحلة ٦ — سياسة الخصوصية
 
 - [x] نص جاهز من `docs/SECURITY.md`.
-- [x] نشره على رابط عام (GitHub Pages؟ مستودع؟ — **قرار المستخدم**).
-- [x] وضع الرابط في Play Console وفي التطبيق.
+- [x] نشره على رابط عام — `site/privacy.html` + `.github/workflows/pages.yml` (GitHub Pages)
+  → `https://workabdallah400.github.io/mishkat/privacy.html`.
+- [ ] وضعه في Play Console (لصق الرابط) — خطوة يدوية منك.
 
 ---
 
