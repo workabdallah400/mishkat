@@ -33,7 +33,10 @@ Future<void> _loadFonts() async {
 }
 
 void main() {
-  testWidgets('capture app screens', (tester) async {
+  // الـgoldens بتعتمد على رسم الخطوط في المنصة: Windows وLinux بيختلفوا في
+  // تنقيط الحروف، فالاختبار موسوم `golden` ومستثنى في CI (Unix) — يتشغّل
+  // محليًا بـ`flutter test --tags golden --update-goldens` عند أي تغيير واجهي.
+  testWidgets('capture app screens', tags: ['golden'], (tester) async {
     appNow = () => DateTime(2026, 12, 5, 4, 30);
     addTearDown(() => appNow = DateTime.now);
     await _loadFonts();

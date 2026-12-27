@@ -16,4 +16,5 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: dart analyze lib test
-      - run: flutter test
+      # goldens تعتمد على منصة الرسم (Windows ≠ Linux) — تتشغّل محليًا.
+      - run: flutter test --exclude-tags golden
