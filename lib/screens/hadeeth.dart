@@ -874,7 +874,7 @@ class _HadeethReaderScreenState extends State<HadeethReaderScreen> {
   }
 
   Future<void> _copy(HadeethEntry entry) async {
-    HapticFeedback.selectionClick();
+    unawaited(HapticFeedback.selectionClick());
     await Clipboard.setData(ClipboardData(text: hadithShareText(entry)));
     if (!mounted) return;
     showGlassToast(context, 'تم نسخ الحديث مع الدرجة والتخريج ونسبة المصدر.');

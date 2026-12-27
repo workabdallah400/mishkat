@@ -208,7 +208,9 @@ class NotificationService {
   static Future<void> setSalawatVoiceMode(String mode) async {
     try {
       await _channel.invokeMethod('setSalawatVoiceMode', {'mode': mode});
-    } catch (_) {}
+    } catch (e) {
+      _recordScheduleError('setSalawatVoiceMode', e);
+    }
   }
 
   static Future<void> setKahfReminder(bool enabled) async {
@@ -263,13 +265,17 @@ class NotificationService {
   static Future<void> stopAdhan() async {
     try {
       await _channel.invokeMethod('stopAdhan');
-    } catch (_) {}
+    } catch (e) {
+      _recordScheduleError('stopAdhan', e);
+    }
   }
 
   static Future<void> setReciter(String id) async {
     try {
       await _channel.invokeMethod('setReciter', {'id': id});
-    } catch (_) {}
+    } catch (e) {
+      _recordScheduleError('setReciter', e);
+    }
   }
 
   static Future<void> snoozeAyah(int minutes) async {
@@ -412,7 +418,9 @@ class NotificationService {
   static Future<void> setAdhanVoice(String id) async {
     try {
       await _channel.invokeMethod('setAdhanVoice', {'id': id});
-    } catch (_) {}
+    } catch (e) {
+      _recordScheduleError('setAdhanVoice', e);
+    }
   }
 
   /// تجربة صوت معيّن بدون ما يتغيّر الاختيار المحفوظ.
@@ -454,7 +462,9 @@ class NotificationService {
   static Future<void> setAyahUnlock(bool enabled) async {
     try {
       await _channel.invokeMethod('setAyahUnlock', {'enabled': enabled});
-    } catch (_) {}
+    } catch (e) {
+      _recordScheduleError('setAyahUnlock', e);
+    }
   }
 
   static Future<bool> ayahUnlockEnabled() async {
@@ -484,7 +494,9 @@ class NotificationService {
   static Future<void> setAyahIndex(int index) async {
     try {
       await _channel.invokeMethod('setAyahIndex', {'index': index});
-    } catch (_) {}
+    } catch (e) {
+      _recordScheduleError('setAyahIndex', e);
+    }
   }
 
   /// إعادة تشغيل خدمة آية الفتح فورًا (لو النظام قتلها).

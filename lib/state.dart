@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'data.dart';
@@ -495,10 +497,12 @@ class AppState extends ChangeNotifier {
       _nearestComputed = false;
       // لو مفيش اختيار يدوي، المواقيت بتتبع أقرب محافظة — نعيد الجدولة.
       if (prayerAreaName == null) {
-        NotificationService.schedulePrayers(
-          enabled: azanEnabled,
-          area: prayerArea,
-          preAlertMinutes: effectivePreAlertMinutes,
+        unawaited(
+          NotificationService.schedulePrayers(
+            enabled: azanEnabled,
+            area: prayerArea,
+            preAlertMinutes: effectivePreAlertMinutes,
+          ),
         );
       }
       notifyListeners();

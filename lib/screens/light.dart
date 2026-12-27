@@ -766,7 +766,7 @@ Future<void> _showTafsir(BuildContext context, AppState state) async {
     }
   }
 
-  showGlassSheet<void>(
+  unawaited(showGlassSheet<void>(
     context,
     child: StatefulBuilder(
       builder: (ctx, setSheet) {
@@ -827,7 +827,7 @@ Future<void> _showTafsir(BuildContext context, AppState state) async {
         );
       },
     ),
-  );
+  ));
 }
 
 Future<void> _shareCard(BuildContext context, Ayah ayah) async {

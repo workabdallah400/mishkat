@@ -60,7 +60,8 @@ void main() {
     expect(json['adhanVibration'], isTrue);
     expect(json['adhanVibrationDuration'], 5);
 
-    final restored = AppState()..restoreFromJson(json);
+    final restored = AppState();
+    await restored.restoreFromJson(json);
     expect(restored.adhanVibration, isTrue);
     expect(restored.adhanVibrationDuration, 5);
   });

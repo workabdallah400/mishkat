@@ -103,9 +103,11 @@ class _MishkatAppState extends State<MishkatApp> with WidgetsBindingObserver {
         ? const AdhanScreen()
         : const SalawatScreen();
     // لا ننتظر إغلاق الشاشة — لازم النداء يرجع فورًا للقناة الأصلية.
-    nav
-        .push(MaterialPageRoute<void>(builder: (_) => screen))
-        .whenComplete(() => _routeOpen = false);
+    unawaited(
+      nav
+          .push(MaterialPageRoute<void>(builder: (_) => screen))
+          .whenComplete(() => _routeOpen = false),
+    );
   }
 
   bool? _lastExact;

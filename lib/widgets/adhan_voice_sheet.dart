@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -59,7 +61,7 @@ class _AdhanVoiceSheetState extends State<_AdhanVoiceSheet> {
   }
 
   Future<void> _select(String id) async {
-    HapticFeedback.selectionClick();
+    unawaited(HapticFeedback.selectionClick());
     setState(() => _current = id);
     await NotificationService.setAdhanVoice(id);
     if (!mounted) return;
@@ -67,7 +69,7 @@ class _AdhanVoiceSheetState extends State<_AdhanVoiceSheet> {
   }
 
   Future<void> _preview(String id) async {
-    HapticFeedback.lightImpact();
+    unawaited(HapticFeedback.lightImpact());
     await NotificationService.testAdhanVoice(id);
     if (!mounted) return;
     showGlassToast(

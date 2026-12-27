@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -373,7 +374,7 @@ class _MosqueScreenState extends State<MosqueScreen> {
       ),
     );
     if (picked == null || !mounted) return;
-    _directions(picked);
+    unawaited(_directions(picked));
   }
 
   @override

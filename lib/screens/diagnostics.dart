@@ -108,7 +108,7 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
           : 'الخدمة مقفولة — فعّلها الأول من الإعدادات.',
       icon: Icons.restart_alt_rounded,
     );
-    _load();
+    unawaited(_load());
   }
 
   @override

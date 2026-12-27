@@ -83,7 +83,8 @@ void main() {
 
     state.setPreAlertMinutes(20);
     state.togglePreAlertEnabled(false);
-    final restored = AppState()..restoreFromJson(state.toJson());
+    final restored = AppState();
+    await restored.restoreFromJson(state.toJson());
     expect(restored.preAlertMinutes, 20);
     expect(restored.preAlertEnabled, isFalse);
 
