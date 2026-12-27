@@ -72,8 +72,9 @@ apksigner verify --print-certs app-release.apk
 - `android/upload-keystore.jks` + `android/key.properties` **خارج git** (في `.gitignore`).
 - **كلمة سر الـkeystore:** ⚠️ **حُذفت من المستند** — كانت مكتوبة هنا بالخطأ في نسخة سابقة.
   القيمة الفعلية في `C:\Users\abdal\mishkat-keystore-info.txt` خارج المشروع فقط.
-  **يجب تغييرها الآن** (`keytool -storepasswd`) لأنها ظهرت في تاريخ git العام،
-  ثم تحديث `key.properties` والنسخة الاحتياطية — لا يوجد أي أثر لها في الكود.
+  **تم تغييرها في 2026-12-27** (`keytool -storepasswd` + `-keypasswd`) بعد ظهور القديمة
+  في تاريخ git العام، واتحدّث `key.properties` والنسخة الاحتياطية المشفّرة
+  (`upload-keystore-20261227.7z`). بصمة الشهادة لم تتغيّر — نفس مفتاح التوقيع.
   (المفتاح `upload`، alg `RSA 2048`، صلاحية 10000 يوم).
 - **مكان تخزين كلمة السر (خارج المشروع):** `C:\Users\abdal\mishkat-keystore-info.txt`
 - **نسخة احتياطية مشفّرة (خارج المشروع):** `C:\Users\abdal\mishkat-keys-backup\upload-keystore-<timestamp>.7z`
