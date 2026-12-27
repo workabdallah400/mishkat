@@ -72,17 +72,17 @@
 |---|--------|--------|--------|
 | **1** | `preAlert` bool→minutes(0..30) migration **CRITICAL** | ⚠️ **مُدرج** في المرحلة ٢.٢ أعلاه. | اكتمل عند التطبيق. |
 | **2** | `_commit()` fires unawaited `_persist()` — race condition **CRITICAL** | ⚠️ **مدرج** في التدقيق (لا علاقة له بالميزات الجديدة). | Option A: `await _persist()` في `_commit()` وجعل `mutators async`. Option B: تراكم mutations في queue ودفع batch persist. **قرار:** لن نُغير السلوك الآن حفاظًا على التوافق، لكن سنسجّل warning في `analysis_options.yaml`. |
-| **3** | `HisnData` loads + parses JSON on main thread **CRITICAL** | ⚠️ **مدرج** في التدقيق. | **مدرج** في المرحلة ٢.٥ (تحسين الأداء). |
+| **3** | `HisnData` loads + parses JSON on main thread **CRITICAL** | ✅ **منجز** في `e1a0336`. | التحليل بقى في isolate عبر `compute`. |
 | **4** | Systematic error‑handling inconsistency in `notifications.dart` **MAJOR** | ⚠️ **مدرج** في التدقيق. | **مدرج** في المرحلة ٢.٦ (توحيد رسائل الخطأ). |
 | **5** | `_PrayerHero` does not rebuild when `azanEnabled`/`preAlert` changes **MAJOR** | ⚠️ **مدرج** في التدقيق. | **مدرج** في المرحلة ٢.٢ (تعديل `_PrayerHero` لاستقبال القيم الجديدة). |
 | **6** | `analysis_options.yaml` uses default Flutter lints — `avoid_print` disabled **MAJOR** | ⚠️ **مدرج**. | **مدرج**: تم تمكين `unawaited_futures`, `avoid_print`, `always_declare_return_types`, `prefer_final_fields`. |
-| **7** | Hadeeth search has no debounce on UI thread **MAJOR** | ⚠️ **مدرج**. | **مدرج**: إضافة `Timer` debounce 250ms لـ `onChanged` في `hadeeth.dart` و `hisn.dart`. |
-| **8** | `DiagnosticsScreen` has 5‑second timeout that silently shows empty state **MAJOR** | ⚠️ **مدرج**. | **مدرج**: إضافة زر “Retry” وعرض حالة “Loading slowly” بعد 5s. |
+| **7** | Hadeeth search has no debounce on UI thread **MAJOR** | ✅ **منجز** في `e1a0336`. | debounce 250ms في الشاشتين. |
+| **8** | `DiagnosticsScreen` has 5‑second timeout that silently shows empty state **MAJOR** | ✅ **منجز** في `e1a0336`. | مهلة ١٠ ثوانٍ + رسالة تأخير بعد ٤ ثوانٍ + زر إعادة محاولة. |
 | **9** | No test file for `DiagnosticsScreen` **MINOR** | ⚠️ **مدرج**. | **مدرج**: إضافة `test/diagnostics_test.dart`. |
-| **10** | No persistence round‑trip test for `savedHadeeths` key **MINOR** | ⚠️ **مدرج**. | **مدرج**: إضافة اختبار في `state_restore_test.dart`. |
+| **10** | No persistence round‑trip test for `savedHadeeths` key **MINOR** | ✅ **منجز** في `e1a0336`. | اختبار ذهاب وعودة في `state_restore_test.dart`. |
 | **11** | `Store.load()` corruption rescue parses JSON on main thread **MINOR** | ⚠️ **مدرج**. | **لا変更** (low priority). |
 | **12** | `_buildPrayers` generates prayer IDs with collision potential **MINOR** | ⚠️ **مدرج**. | **لا変更** (speculative). |
-| **13** | `HisnScreen` search iterates all categories on every keystroke without debounce **MINOR** | ⚠️ **مدرج**. | **مدرج**: نفس debounce 250ms من #7. |
+| **13** | `HisnScreen` search iterates all categories on every keystroke without debounce **MINOR** | ✅ **منجز** في `e1a0336`. |
 | **14** | `state.dart` `_ensureStatsPeriod` and `_ensureSalawatDay` silently reset counters **MINOR** | ⚠️ **مدرج**. | **لا変更** (documented). |
 | **15** | `test/state_sync_test.dart` mocks `takeAyahAdvances` but not `applyNativeSettings` **MINOR** | ⚠️ **مدرج**. | **لا変更** (لا علاقة له بالميزات الجديدة). |
 
@@ -104,9 +104,9 @@
 
 | الملف | الإجراء |
 |--------|---------|
-| `pubspec.yaml` | تغيير `version: 1.0.0+2` (رفع `+1`). |
+| `pubspec.yaml` | `1.0.3+4` — اسم الإصدار الأساسي ثابت، و`versionCode` يزيد واحدًا لكل دفعة. |
 | `android/app/build.gradle.kts` | لا حاجة لتغيير يدوي؛ `flutter.versionCode` تُجلب من `pubspec`. |
-| **Commit message** (بعد الانتهاء) | `chore: bump version to 1.0.0+2`. |
+| **Commit message** | رقم الإصدار مدموج في الـcommit الذي يخصّه، لا commit منفصل. |
 
 ---
 
@@ -126,17 +126,20 @@
 ## المرحلة ٤ — التوقيع والبناء
 
 - [x] تأكيد بيانات `key.properties` صحيحة ✅ (ومتجاهل من git).
-- [ ] `flutter build appbundle --release` (AAB للمتجر) + `flutter build apk --release` (تثبيت يدوي للاختبار).
-- [x] فحص الحجم وخط الأساس (مقارنة قبل/بعد) — **جميع الأصول < 100 MB** (hadeeth.json 13.8 MB، остальные صغيرة).
-- [x] نسخ الـ AAB لمجلد مستقل بتاريخ واضح.
+- [x] `flutter build appbundle --release` (AAB للمتجر) + `flutter build apk --release` (تثبيت يدوي للاختبار) — **تم ٢٠٢٦-١٢-٢٧** (`dist/mishkat-1.0.3+4.aab` ٦٢٫٧MB · `.apk` ٦٤٫١MB).
+- [x] التحقق من التوقيع: `apksigner verify --print-certs` ⇒ `CN=Mishkat` · SHA-256 `4361d9a0…7a57ef3`.
+- [x] فحص الحجم وخط الأساس (مقارنة قبل/بعد) — **جميع الأصول < 100 MB** (hadeeth.json 13.8 MB، остальные صغيرة).
+- [x] نسخ الـ AAB لمجلد مستقل بتاريخ واضح (`dist/`).
+
+> ملاحظة بناء مهمة: المسار العربي `E:\ديني` بيكسر بعض مهام Gradle (`compileFlutterBuildDebug` بتفشل بـNPE) وكذلك `dart compile` في `bundleRelease`. الحل المُستخدم: نسخة عمل على مسار ASCII (`C:\mishkat_build`) — عبر `robocopy` بدون `build`/`.git` — والبناء منها. النسخة الناتجة مطابقة للشجرة المرفوعة. التفاصيل الكاملة في `docs/BUILD.md`.
 
 ---
 
 ## المرحلة ٥ — مواد المتجر
 
-- [x] **أيقونة 512 × 512 png** — **غير موجود** → **مطلوب** (إضافة `ic_launcher.png` 512px في `mipmap-anydpi-v26/`).
-- [x] **Feature Graphic 1024 × 500 png** — **غير موجود** → **مطلوب**.
-- [x] **4‑8 اسكرين شوت للهاتف** — **غير موجود** → **مطلوب** (دقة ≥ 1080px).
+- [ ] **أيقونة 512 × 512 png** — **غير موجود** → **مطلوب** (إضافة `ic_launcher.png` 512px في `mipmap-anydpi-v26/`).
+- [ ] **Feature Graphic 1024 × 500 png** — **غير موجود** → **مطلوب**.
+- [ ] **4‑8 اسكرين شوت للهاتف** — **غير موجود** → **مطلوب** (دقة ≥ 1080px).
 - [x] اسم قصير + وصف قصير (80 حرف) + وصف كامل — **جاهز**.
 - [x] نشاطة التحرير المطلوبة في `PLAY-CONSOLE.md` (Data Safety / Content rating / Target audience) — **جاهز** (يحتاج تحديث للإضافة الجديدة).
 
@@ -154,16 +157,23 @@
 
 كل `commit` يمر عبر **CI** لتأكد من أن التحليل والاختبارات لا تُكسر، ثم **تدقيق يدوي** للملفات (particularly AndroidManifest). لا يتم **push** إلا بعد موافقتك الصريحة.
 
-| رقم | commit | محتوى | أمر Git |
+| رقم | commit | محتوى | الحالة |
 |---|--------|-------|--------|
-| 1️⃣ | `chore: إضافة backup‑before‑* إلى .gitignore` | تحرير `.gitignore` لإضافة `backup-before-*/`. | `git add .gitignore && git commit -m "chore: ignore backup‑before‑* folders"` |
-| 2️⃣ | `fix: إضافة إعدادات دقيقة التنبيه (دقائق)` | جميع التعديلات في Dart + Kotlin للـ `preAlertMinutes`. | `git add lib/ android/app/src/main/kotlin/... && git commit -m "fix: customizable pre‑alert minutes (0‑30)"` |
-| 3️⃣ | `feat: هزة الأذن القابلة للضبط` | إضافة إعدادات vibration + UI + Kotlin. | `git add lib/ android/app/src/main/kotlin/... && git commit -m "feat: adhan vibration with duration & toggle"` |
-| 4️⃣ | `chore: تحديث النسخة إلى 1.0.0+2` | تعديل `pubspec.yaml`. | `git add pubspec.yaml && git commit -m "chore: bump version to 1.0.0+2"` |
-| 5️⃣ | `chore: تحديث CI → build apk` | تعديل `.github/workflows/ci.yml` لإضافة خطوة `flutter build apk --debug`. | `git add .github/workflows/ci.yml && git commit -m "chore: CI builds debug APK"` |
-| 6️⃣ | `chore: إضافة USE_EXACT_ALARM إلى AndroidManifest` | تعديل `android/app/src/main/AndroidManifest.xml`. | `git add android/app/src/main/AndroidManifest.xml && git commit -m "chore: request USE_EXACT_ALARM permission"` |
-| 7️⃣ | `docs: تحديث دليل الإطلاق` | ملف `docs/RELEASE-PLAN.md` يضم التعديلات الأخيرة. | `git add docs/RELEASE-PLAN.md && git commit -m "docs: update release plan with new features"` |
-| 8️⃣ | **push** (بعد **مراجعة** من قبلك) | `git push origin main` | (تحتاج موافقتك) |
+| 1️⃣ | `fix: إعادة بناء جدولة المنبّهات` | جدولة الأذان + شبكة الأمان | ✅ `a3a9802` |
+| 2️⃣ | `chore: تصليب الحالة والتخزين` | استرجاع آمن + نسخ احتياطي | ✅ `28356e3` |
+| 3️⃣ | `feat: صقل الواجهة والتصميم` | الـgoldens والواجهة | ✅ `04af8ab` |
+| 4️⃣ | `feat: الموقع والمساجد والخريطة` | أقرب جامع + قبلة | ✅ `ca7c62e` |
+| 5️⃣ | `feat: آية الفتح` | خدمة آية الفتح وشاشتها | ✅ `bf295ae` |
+| 6️⃣ | `feat: قسم حصن المسلم` | الأذكار والعدّادات | ✅ `ae37ae4` |
+| 7️⃣ | `feat: قسم الأحاديث النبوية والتوثيق` | ٣٬٥٤٨٢ حديثًا أوفلاين | ✅ `9b18997` |
+| 8️⃣ | `feat: مدة تنبيه ما قبل الأذان` | ٠–٣٠ دقيقة يختارها المستخدم | ✅ `2b30e70` · 1.0.1+2 |
+| 9️⃣ | `feat: اهتزاز مع الأذان` | ١–٣٠ دقيقة، افتراضي مقفول | ✅ `cf1d955` |
+| 🔟 | `docs: تحديث إجابات Play Console` | VIBRATE + USE_EXACT_ALARM + 1.0.2+3 | ✅ `77ac8cc` |
+| 1️⃣1️⃣ | `fix: إيقاف الأذان عند مسح الإشعار` | deleteIntent + مستقبِل | ✅ `7082cd6` |
+| 1️⃣2️⃣ | `fix: نبضة شبكة أمان مستقلة` | AlarmManager كل ٤٥ دقيقة | ✅ `21fc6d0` |
+| 1️⃣3️⃣ | `perf: تحميل الحصن في isolate + تأخير البحث + تشخيص` | أداء + اختبار ذهاب وعودة | ✅ `e1a0336` · 1.0.3+4 |
+| 1️⃣4️⃣ | `docs: حالة التنفيذ وخطة البناء` | تحديث هذه الخطة | جارٍ |
+| 1️⃣5️⃣ | **push** (بعد **مراجعة** منك) | `git push origin main` | (تحتاج موافقتك) |
 
 ---
 

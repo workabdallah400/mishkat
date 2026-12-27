@@ -44,6 +44,9 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# نسخ الإصدار الجاهزة (AAB/APK) — كبيرة، تُحفظ خارج git
+/dist/
+
 # Widget Preview related
 .widget_preview/
 
