@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <!-- تحويل الموبايل لاهتزاز بعد الأذان (اختيار من المستخدم) والرجوع للوضع
+         العادي بعد المدة — يحتاج إذن «الوصول إلى عدم الإزعاج». -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
@@ -95,6 +98,10 @@
         <!-- إيقاف الأذان لما إشعار الخدمة يُمسح من الدرج -->
         <receiver
             android:name=".NotificationDismissReceiver"
+            android:exported="false" />
+        <!-- رجوع وضع رنين الجهاز لوضعه الطبيعي بعد المدة المختارة -->
+        <receiver
+            android:name=".RingerRestoreReceiver"
             android:exported="false" />
         <!-- حارس خدمة آية الفتح: يعيد تشغيلها لو النظام قتلها -->
         <receiver

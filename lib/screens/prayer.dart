@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../data.dart';
+import '../notifications.dart';
 import '../state.dart';
 import '../theme.dart';
+import '../widgets/adhan_screen_sheet.dart';
 import '../widgets/adhan_voice_sheet.dart';
 import '../widgets/glass.dart';
 import '../widgets/prayer_area_sheet.dart';
@@ -32,13 +34,19 @@ class PrayerScreen extends StatefulWidget {
   State<PrayerScreen> createState() => _PrayerScreenState();
 }
 
-class _PrayerScreenState extends State<PrayerScreen> {
+class _PrayerScreenState extends State<PrayerScreen>
+    with WidgetsBindingObserver {
   late Timer _timer;
   DateTime _now = appNow();
+
+  /// هل التطبيق مسموح له يغيّر وضع الرنين (إذن الوصول إلى عدم الإزعاج)؟
+  bool _ringerAllowed = true;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refreshRingerAllowed();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       setState(() => _now = appNow());
@@ -47,8 +55,23 @@ class _PrayerScreenState extends State<PrayerScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer.cancel();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshRingerAllowed();
+  }
+
+  Future<void> _refreshRingerAllowed() async {
+    final s = await NotificationService.ringerState();
+    if (!mounted) return;
+    final allowed = s['allowed'];
+    if (allowed is bool && allowed != _ringerAllowed) {
+      setState(() => _ringerAllowed = allowed);
+    }
   }
 
   @override
@@ -295,11 +318,94 @@ class _PrayerScreenState extends State<PrayerScreen> {
                     height: 1,
                     color: Colors.white.withValues(alpha: 0.05),
                   ),
+                  GlassSwitchRow(
+                    title: 'اهتزاز بعد الأذان',
+                    subtitle: state.vibrateAfterAdhan
+                        ? 'يحوّل الموبايل لاهتزاز ${arabicMinutes(state.vibrateAfterAdhanMinutes)} بعد الأذان ويرجع عادي'
+                        : 'يحوّل وضع الموبايل لاهتزاز بعد ما الأذان يخلص',
+                    icon: Icons.phone_iphone_rounded,
+                    value: state.vibrateAfterAdhan,
+                    onChanged: (v) {
+                      state.toggleVibrateAfterAdhan(v);
+                      if (v && !_ringerAllowed) {
+                        showGlassToast(
+                          context,
+                          'فعّل إذن «الوصول إلى عدم الإزعاج» من تحت عشان الميزة تشتغل.',
+                          icon: Icons.info_outline_rounded,
+                        );
+                      }
+                    },
+                  ),
+                  if (state.vibrateAfterAdhan) ...[
+                    Divider(
+                      height: 1,
+                      color: Colors.white.withValues(alpha: 0.05),
+                    ),
+                    GlassSliderRow(
+                      title: 'مدة الاهتزاز بعد الأذان',
+                      icon: Icons.timer_outlined,
+                      value: state.vibrateAfterAdhanMinutes,
+                      min: AppState.vibrateAfterAdhanMinutesMin,
+                      max: AppState.vibrateAfterAdhanMinutesMax,
+                      label: arabicMinutes,
+                      onChanged: state.setVibrateAfterAdhanMinutes,
+                    ),
+                    if (!_ringerAllowed)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.info_outline_rounded,
+                              size: 14,
+                              color: AppColors.goldLight,
+                            ),
+                            const SizedBox(width: 7),
+                            Expanded(
+                              child: Text(
+                                'محتاج إذن «الوصول إلى عدم الإزعاج» عشان التطبيق يقدر يغيّر وضع الرنين.',
+                                style: AppText.label.copyWith(
+                                  fontSize: 10.5,
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () async {
+                                await NotificationService
+                                    .openNotificationPolicySettings();
+                              },
+                              child: Text(
+                                'السماح',
+                                style: AppText.label.copyWith(
+                                  fontSize: 11,
+                                  color: AppColors.goldLight,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                  Divider(
+                    height: 1,
+                    color: Colors.white.withValues(alpha: 0.05),
+                  ),
                   GlassSettingRow(
                     title: 'صوت الأذان',
                     subtitle: 'أصوات مصرية وعربية — اسمع واختار',
                     icon: Icons.graphic_eq_rounded,
                     onTap: () => showAdhanVoiceSheet(context),
+                  ),
+                  Divider(
+                    height: 1,
+                    color: Colors.white.withValues(alpha: 0.05),
+                  ),
+                  GlassSettingRow(
+                    title: 'شاشة الأذان',
+                    subtitle: '٣ أشكال تختار منها + تفعيل ظهورها وقت الأذان',
+                    icon: Icons.fullscreen_rounded,
+                    onTap: () => showAdhanScreenSheet(context),
                   ),
                 ],
               ),

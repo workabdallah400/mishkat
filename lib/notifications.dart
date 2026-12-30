@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+﻿import 'dart:async' show unawaited;
 
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:flutter/services.dart';
@@ -430,6 +430,94 @@ class NotificationService {
     } catch (_) {}
   }
 
+  /// أشكال شاشة الأذان المتاحة (id/title/subtitle).
+  static Future<List<Map<String, dynamic>>> adhanScreens() async {
+    try {
+      final raw = await _channel.invokeMethod<List<dynamic>>('adhanScreens');
+      return (raw ?? const [])
+          .whereType<Map<dynamic, dynamic>>()
+          .map((m) => m.map((k, v) => MapEntry(k.toString(), v)))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// حفظ شكل شاشة الأذان المختار (يستخدمه Flutter والـoverlay الأصلي).
+  static Future<void> setAdhanScreen(String id) async {
+    try {
+      await _channel.invokeMethod('setAdhanScreen', {'id': id});
+    } catch (e) {
+      _recordScheduleError('setAdhanScreen', e);
+    }
+  }
+
+  /// حالة أذونات شاشة الأذان + إذن تحويل وضع الرنين + الأشكال.
+  static Future<Map<String, dynamic>> adhanSetup() async {
+    try {
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>('adhanSetup');
+      if (raw == null) return const {};
+      return raw.map((k, v) => MapEntry(k.toString(), v));
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  static Future<bool> openFullScreenIntentSettings() =>
+      _openSetting('openFullScreenIntentSettings');
+
+  static Future<bool> openOverlaySettings() => _openSetting('openOverlaySettings');
+
+  static Future<bool> openNotificationPolicySettings() =>
+      _openSetting('openNotificationPolicySettings');
+
+  static Future<bool> _openSetting(String method) async {
+    try {
+      return await _channel.invokeMethod<bool>(method) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// كتم صوت الأذان الجاري مع إبقاء الشاشة.
+  static Future<void> muteAdhan() async {
+    try {
+      await _channel.invokeMethod('muteAdhan');
+    } catch (_) {}
+  }
+
+  /// تجربة الأذان بعد [seconds] ثانية بنفس مسار وقت الصلاة
+  /// (AlarmManager → AlarmReceiver → AdhanService) — للتحقق من ظهور الشاشة
+  /// لوحدها من الخلفية أو وشاشة القفل.
+  static Future<void> testAdhanScheduled({int seconds = 5}) async {
+    try {
+      await _channel.invokeMethod('testAdhanScheduled', {'seconds': seconds});
+    } catch (_) {}
+  }
+
+  /// «حوّل الموبايل لاهتزاز بعد الأذان» — الاختيار والمدة (١–٣٠ دقيقة).
+  static Future<void> setVibrateAfterAdhan(bool enabled, int minutes) async {
+    try {
+      await _channel.invokeMethod('setVibrateAfterAdhan', {
+        'enabled': enabled,
+        'minutes': minutes,
+      });
+    } catch (e) {
+      _recordScheduleError('setVibrateAfterAdhan', e);
+    }
+  }
+
+  /// حالة ميزة الاهتزاز بعد الأذان (enabled/minutes/allowed/active/restoreAt).
+  static Future<Map<String, dynamic>> ringerState() async {
+    try {
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>('ringerState');
+      if (raw == null) return const {};
+      return raw.map((k, v) => MapEntry(k.toString(), v));
+    } catch (_) {
+      return const {};
+    }
+  }
+
   /// تشخيص التنبيه: كل الحالات اللي بتحدد إذا كان الصوت هيوصل.
   static Future<Map<String, dynamic>> diagnostics() async {
     try {
@@ -549,12 +637,6 @@ class NotificationService {
     } catch (_) {
       return false;
     }
-  }
-
-  static Future<void> openOverlaySettings() async {
-    try {
-      await _channel.invokeMethod('openOverlaySettings');
-    } catch (_) {}
   }
 
   /// إذن «تثبيت تطبيقات غير معروفة» (أندرويد ٨+) المطلوب لتثبيت التحديث.

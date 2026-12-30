@@ -77,6 +77,11 @@ class AppState extends ChangeNotifier {
   int preAlertMinutes = preAlertMinutesDefault;
   bool adhanVibration = false;
   int adhanVibrationDuration = adhanVibrationDurationDefault;
+
+  /// «حوّل الموبايل لاهتزاز بعد الأذان» — يتفعّل/يتقفل، والمدة أقصاها ٣٠ دقيقة
+  /// وبعدها يرجع وضع الرنين للوضع الطبيعي اللي كان عليه.
+  bool vibrateAfterAdhan = false;
+  int vibrateAfterAdhanMinutes = vibrateAfterAdhanMinutesDefault;
   bool glassMotion = true;
   bool paperMode = false;
   bool onLightScreen = true;
@@ -112,6 +117,11 @@ class AppState extends ChangeNotifier {
   static const int adhanVibrationDurationMin = 1;
   static const int adhanVibrationDurationMax = 30;
   static const int adhanVibrationDurationDefault = 30;
+
+  // ─── اهتزاز الجهاز بعد الأذان (مدّة قصوى بالدقائق) ────────────────────────
+  static const int vibrateAfterAdhanMinutesMin = 1;
+  static const int vibrateAfterAdhanMinutesMax = 30;
+  static const int vibrateAfterAdhanMinutesDefault = 10;
 
   /// عدد أوراد الختمة المكتملة فعليًا (للتقويم)، ومنع تكرار ورد نفس اليوم.
   int completedWards = 0;
@@ -243,6 +253,11 @@ class AppState extends ChangeNotifier {
       'adhanVibrationDuration',
       adhanVibrationDuration,
     ).clamp(adhanVibrationDurationMin, adhanVibrationDurationMax);
+    vibrateAfterAdhan = asBool('vibrateAfterAdhan', vibrateAfterAdhan);
+    vibrateAfterAdhanMinutes = asInt(
+      'vibrateAfterAdhanMinutes',
+      vibrateAfterAdhanMinutes,
+    ).clamp(vibrateAfterAdhanMinutesMin, vibrateAfterAdhanMinutesMax);
     glassMotion = asBool('glassMotion', glassMotion);
     paperMode = asBool('paperMode', paperMode);
     onLightScreen = asBool('onLightScreen', onLightScreen);
@@ -316,6 +331,8 @@ class AppState extends ChangeNotifier {
     'preAlertMinutes': preAlertMinutes,
     'adhanVibration': adhanVibration,
     'adhanVibrationDuration': adhanVibrationDuration,
+    'vibrateAfterAdhan': vibrateAfterAdhan,
+    'vibrateAfterAdhanMinutes': vibrateAfterAdhanMinutes,
     'glassMotion': glassMotion,
     'paperMode': paperMode,
     'onLightScreen': onLightScreen,
@@ -849,6 +866,28 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  void toggleVibrateAfterAdhan(bool value) {
+    vibrateAfterAdhan = value;
+    _syncVibrateAfterAdhan();
+    _commit();
+  }
+
+  void setVibrateAfterAdhanMinutes(int minutes) {
+    vibrateAfterAdhanMinutes = minutes.clamp(
+      vibrateAfterAdhanMinutesMin,
+      vibrateAfterAdhanMinutesMax,
+    );
+    _syncVibrateAfterAdhan();
+    _commit();
+  }
+
+  void _syncVibrateAfterAdhan() {
+    NotificationService.setVibrateAfterAdhan(
+      vibrateAfterAdhan,
+      vibrateAfterAdhanMinutes,
+    );
+  }
+
   void toggleAyahOnUnlock(bool value) {
     ayahOnUnlock = value;
     NotificationService.setAyahUnlock(value);
@@ -920,6 +959,8 @@ class AppState extends ChangeNotifier {
     preAlertMinutes = preAlertMinutesDefault;
     adhanVibration = false;
     adhanVibrationDuration = adhanVibrationDurationDefault;
+    vibrateAfterAdhan = false;
+    vibrateAfterAdhanMinutes = vibrateAfterAdhanMinutesDefault;
     glassMotion = true;
     paperMode = false;
     onLightScreen = true;
@@ -991,6 +1032,10 @@ class AppState extends ChangeNotifier {
     await NotificationService.setAdhanVibration(
       adhanVibration,
       adhanVibrationDuration,
+    );
+    await NotificationService.setVibrateAfterAdhan(
+      vibrateAfterAdhan,
+      vibrateAfterAdhanMinutes,
     );
   }
 

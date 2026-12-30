@@ -158,6 +158,12 @@ class BootReceiver : BroadcastReceiver() {
                 } catch (e: Exception) {
                     NotificationScheduler.recordScheduleError(context, "bootReschedule", e)
                 }
+                try {
+                    // لو كان فيه «اهتزاز بعد الأذان» شغّال قبل الإقلاع/التحديث،
+                    // نرجّع وضع الرنين الطبيعي بدل ما يفضل معلّق.
+                    AdhanRinger.restoreOnBoot(context.applicationContext)
+                } catch (_: Exception) {
+                }
             }
             // الخروج من «توفير الطاقة»/الـDoze (على الأجهزة/الإصدارات اللي بتبعتها
             // للـmanifest — شوف ملاحظة PowerRecovery).

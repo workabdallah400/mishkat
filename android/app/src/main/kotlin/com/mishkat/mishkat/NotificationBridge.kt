@@ -456,13 +456,14 @@ object NotificationBridge {
                         "adhanState" -> {
                             val out = hashMapOf<String, Any?>()
                             val voice = AdhanService.currentVoiceId
+                            val effective = voice ?: AdhanVoices.currentId(this)
                             out["playing"] = AdhanService.isPlaying
                             out["voice"] = voice
                             out["positionMs"] = AdhanService.currentPositionMs
                             out["phrase"] = AdhanService.currentPhrase
-                            out["cues"] = AdhanCues.asMap(
-                                voice ?: AdhanVoices.currentId(this),
-                            )
+                            out["cues"] = AdhanCues.asMap(effective)
+                            out["durationMs"] = AdhanCues.durationMs(effective)
+                            out["screen"] = AdhanScreens.currentId(this)
                             result.success(out)
                         }
 
@@ -473,6 +474,118 @@ object NotificationBridge {
                             )
                             result.success(true)
                         }
+
+                        // شكل شاشة الأذان المختار + قائمة الأشكال.
+                        "adhanScreens" -> result.success(AdhanScreens.asMap(this))
+
+                        "setAdhanScreen" -> {
+                            AdhanScreens.set(
+                                this,
+                                call.argument<String>("id") ?: AdhanScreens.DEFAULT,
+                            )
+                            result.success(true)
+                        }
+
+                        // حالة أذونات ظهور شاشة الأذان + إذن تحويل وضع الرنين.
+                        "adhanSetup" -> {
+                            val out = hashMapOf<String, Any?>()
+                            out["fullScreen"] = if (Build.VERSION.SDK_INT >= 34) {
+                                try {
+                                    getSystemService(NotificationManager::class.java)
+                                        ?.canUseFullScreenIntent() ?: false
+                                } catch (_: Exception) {
+                                    false
+                                }
+                            } else {
+                                true
+                            }
+                            out["overlay"] = Settings.canDrawOverlays(this)
+                            out["notifications"] =
+                                NotificationManagerCompat.from(this).areNotificationsEnabled()
+                            out["ringerAllowed"] = AdhanRinger.canChangeRinger(this)
+                            out["ringerActive"] = AdhanRinger.isActive(this)
+                            out["ringerEnabled"] = AdhanRinger.isEnabled(this)
+                            out["ringerMinutes"] = AdhanRinger.minutes(this)
+                            out["screen"] = AdhanScreens.currentId(this)
+                            out["styles"] = AdhanScreens.asMap(this)
+                            result.success(out)
+                        }
+
+                        // فتح إعدادات النظام المطلوبة (بترجع للمستخدم بعدها).
+                        "openFullScreenIntentSettings" -> {
+                            val intent = if (Build.VERSION.SDK_INT >= 34) {
+                                Intent(
+                                    Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                                    Uri.parse("package:$packageName"),
+                                )
+                            } else {
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:$packageName"),
+                                )
+                            }
+                            result.success(
+                                openSettingsSafely(this, intent, "fullScreenSettings"),
+                            )
+                        }
+
+                        "openOverlaySettings" -> {
+                            val intent = Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:$packageName"),
+                            )
+                            result.success(
+                                openSettingsSafely(this, intent, "overlaySettings"),
+                            )
+                        }
+
+                        "openNotificationPolicySettings" -> {
+                            val intent = Intent(
+                                Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS,
+                            )
+                            result.success(
+                                openSettingsSafely(
+                                    this,
+                                    intent,
+                                    "notificationPolicySettings",
+                                ),
+                            )
+                        }
+
+                        // كتم الأذان الجاري (زر «كتم الصوت» في شاشة الأذان).
+                        "muteAdhan" -> {
+                            AdhanService.mute(this)
+                            result.success(true)
+                        }
+
+                        // تجربة الأذان بعد ثوانٍ بنفس مسار وقت الصلاة بالظبط
+                        // (AlarmManager → AlarmReceiver → AdhanService) — عشان
+                        // المستخدم يتأكد إن الشاشة بتظهر لوحدها من الخلفية/القفل.
+                        "testAdhanScheduled" -> {
+                            val seconds = (call.argument<Int>("seconds") ?: 5)
+                                .coerceIn(1, 120)
+                            NotificationScheduler.scheduleAlarm(
+                                this,
+                                999004,
+                                System.currentTimeMillis() + seconds * 1000L,
+                                "حان وقت الصلاة",
+                                "اختبار الأذان — زي وقت الصلاة بالظبط",
+                                "prayer",
+                                0,
+                            )
+                            result.success(true)
+                        }
+
+                        "setVibrateAfterAdhan" -> {
+                            AdhanRinger.set(
+                                this,
+                                call.argument<Boolean>("enabled") ?: false,
+                                call.argument<Int>("minutes") ?: AdhanRinger.DEFAULT_MINUTES,
+                            )
+                            result.success(true)
+                        }
+
+                        "ringerState" -> result.success(AdhanRinger.state(this))
 
                         // تجربة صوت معيّن بدون تغيير الاختيار المحفوظ.
                         "testAdhanVoice" -> {
@@ -611,25 +724,6 @@ object NotificationBridge {
                         "canDrawOverlays" -> result.success(
                             Settings.canDrawOverlays(this),
                         )
-
-                        "openOverlaySettings" -> {
-                            try {
-                                startActivity(
-                                    Intent(
-                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                        Uri.parse("package:$packageName"),
-                                    ),
-                                )
-                                result.success(true)
-                            } catch (e: Exception) {
-                                NotificationScheduler.recordScheduleError(
-                                    this,
-                                    "openOverlaySettings",
-                                    e,
-                                )
-                                result.success(false)
-                            }
-                        }
 
                         // إذن «تثبيت تطبيقات غير معروفة» (أندرويد ٨+) — مطلوب
                         // عشان مثبّت النظام يقدر يثبّت تحديث التطبيق المنزّل.

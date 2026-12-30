@@ -260,20 +260,58 @@ class AdhanService : Service() {
 
         // الشاشة اللي بتفتح تلقائيًا:
         //
-        //  ١) full-screen intent (الافتراضي): بيفتح شاشة الأذان في Flutter
-        //     فوق شاشة القفل — وده المسار الوحيد اللي يشتغل والجهاز مقفول،
-        //     لأن نافذة الـoverlay ماتظهرش وأنا الجهاز مقفول.
-        //  ٢) native overlay: بديل لو المستخدم رفض إذن الملء الشاشة.
+        //  ١) لو التطبيق نفسه في المقدمة، أو فيه إذن «العرض فوق التطبيقات
+        //     التانية» (SYSTEM_ALERT_WINDOW): بنفتح شاشة الأذان (Flutter)
+        //     مباشرة من الخلفية — النظام بيسمح بفتح Activity من الخلفية لو
+        //     الإذن ده ممنوح، والشاشة بتظهر فوق شاشة القفل كمان (MainActivity
+        //     بيفعّل showWhenLocked/turnScreenOn لما يكون المسار adhan).
+        //  ٢) غير كده: بنبعت إشعار full-screen intent دايمًا. لو إذن «إشعارات
+        //     ملء الشاشة» ممنوح بيفتح الشاشة والجهاز مقفول؛ لو مرفوض النظام
+        //     بيعرض الإشعار كـ heads-up عالي الأهمية والمستخدم يضغط عليه.
         //
-        // بنستخدم واحد فيهم بس عشان المستخدم ما يشوفش شاشة أذان اتنين.
-        if (canUseFullScreenIntent()) {
-            Log.d(TAG, "adhan screen: full-screen intent")
-            postFullScreen(pi)
-        } else if (Settings.canDrawOverlays(this)) {
-            Log.d(TAG, "adhan screen: native overlay")
-            usingOverlay = true
+        // بنستخدم مسار واحد بس عشان المستخدم ما يشوفش شاشة أذان اتنين.
+        val overlayAllowed = Settings.canDrawOverlays(this)
+        if (overlayAllowed || MainActivity.isVisible) {
+            Log.d(TAG, "adhan screen: launch activity (overlay=$overlayAllowed, visible=${MainActivity.isVisible})")
+            launchAdhanActivity()
+            if (overlayAllowed) {
+                // بعض الرومات بتشدّد في منع فتح النشاط من الخلفية رغم الإذن.
+                // لو النشاط ما وصلش خلال لحظتين، نعرض الـoverlay الأصلي كبديل
+                // عشان الشاشة ما تضيعش.
+                val before = MainActivity.lastAdhanRouteAt
+                handler.postDelayed({
+                    if (player != null && !finishing &&
+                        MainActivity.lastAdhanRouteAt == before
+                    ) {
+                        Log.w(TAG, "adhan activity did not start — using native overlay")
+                        usingOverlay = true
+                        if (Settings.canDrawOverlays(this)) {
+                            AdhanOverlay.show(this, adhanTitle)
+                            currentPhrase?.let { AdhanOverlay.setPhrase(it) }
+                        }
+                    }
+                }, 2000L)
+            }
         } else {
-            Log.d(TAG, "adhan screen: notification only")
+            Log.d(TAG, "adhan screen: full-screen notification (allowed=${canUseFullScreenIntent()})")
+            postFullScreen(pi)
+        }
+    }
+
+    /// يفتح شاشة الأذان (MainActivity بمسار adhan) من الخدمة مباشرة.
+    private fun launchAdhanActivity() {
+        try {
+            val launch = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+                putExtra("mishkat_open", "adhan")
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                )
+            } ?: return
+            startActivity(launch)
+        } catch (e: Exception) {
+            Log.e(TAG, "launch adhan activity failed", e)
         }
     }
 
@@ -309,7 +347,6 @@ class AdhanService : Service() {
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setAutoCancel(true)
-                .setSilent(true)
                 .setShowWhen(false)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setContentIntent(pi)
@@ -368,7 +405,11 @@ class AdhanService : Service() {
             mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
             afd.close()
             requestFocus()
-            mp.setOnCompletionListener { finish() }
+            mp.setOnCompletionListener {
+                // الأذان خلص طبيعيًا: نحقّق اختيار «اهتزاز بعد الأذان» لو مفعّل.
+                AdhanRinger.onAdhanCompleted(this)
+                finish()
+            }
             mp.setOnErrorListener { _, _, _ ->
                 Log.e(TAG, "player error")
                 finish()
@@ -430,10 +471,10 @@ class AdhanService : Service() {
                         AdhanOverlay.clearPhrase()
                     }
                 }
-                handler.postDelayed(this, 120L)
+                handler.postDelayed(this, 60L)
             }
         }
-        handler.postDelayed(ticker, 80L)
+        handler.postDelayed(ticker, 40L)
     }
 
     /// يبدأ اهتزاز الأذان لو المستخدم مفعّله: نمط منتظم خفيف يتكرّر،

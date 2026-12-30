@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -19,6 +20,17 @@ import io.flutter.plugin.common.MethodChannel
 ///   NotificationBridge · LocationBridge · StoreBridge · CompassBridge
 ///   ActivitySupport (دوال النظام) · AyahAudioPlayer (التلاوة)
 class MainActivity : FlutterActivity() {
+    companion object {
+        /// آخر مرة وصل فيها مسار «adhan» للنشاط (elapsedRealtime) — الخدمة
+        /// بتستخدمها تتأكد إن شاشة الأذان فتحت فعلًا بعد محاولة الفتح من الخلفية.
+        @Volatile
+        var lastAdhanRouteAt: Long = 0L
+
+        /// هل التطبيق في المقدمة دلوقتي؟ (لو آه، مسموح له يفتح شاشته مباشرة).
+        @Volatile
+        var isVisible: Boolean = false
+    }
+
     private val navChannelName = "mishkat/navigation"
     private var navChannel: MethodChannel? = null
     private var pendingRoute: String? = null
@@ -63,6 +75,9 @@ class MainActivity : FlutterActivity() {
         // لما الأذان يفتح الشاشة من إشعار الملء الشاشة، الجهاز ممكن يكون
         // مقفول — فبنخلي الشاشة تظهر فوق القفل وبتولّع الشاشة.
         if (route == "adhan") {
+            lastAdhanRouteAt = SystemClock.elapsedRealtime()
+            // لو كان فيه overlay احتياطي ظهر، نشيله عشان شاشة Flutter تشتغل.
+            AdhanOverlay.dismiss(this)
             showOverLockScreen()
         }
         super.onCreate(savedInstanceState)
@@ -87,6 +102,8 @@ class MainActivity : FlutterActivity() {
         val route = allowedRoute(intent.getStringExtra("mishkat_open"))
         intent.removeExtra("mishkat_open")
         if (route == "adhan") {
+            lastAdhanRouteAt = SystemClock.elapsedRealtime()
+            AdhanOverlay.dismiss(this)
             showOverLockScreen()
         } else {
             // رجوع عادي (أيقونة التطبيق أو مسار تاني): نلغي وضع الأذان.
@@ -183,6 +200,16 @@ class MainActivity : FlutterActivity() {
             )
         } catch (_: Exception) {
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        isVisible = true
+    }
+
+    override fun onPause() {
+        isVisible = false
+        super.onPause()
     }
 
     override fun onStart() {

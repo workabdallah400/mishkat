@@ -1,4 +1,5 @@
-import 'dart:async';
+﻿import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,12 +10,17 @@ import '../theme.dart';
 import '../widgets/aurora.dart';
 import '../widgets/glass.dart';
 
-/// شاشة الأذان — تُفتح تلقائياً عند بدء الأذان (FullScreenIntent من AdhanService).
+/// شاشة الأذان — تُفتح تلقائياً عند بدء الأذان (FullScreenIntent أو فتح مباشر
+/// من AdhanService لو إذن «العرض فوق التطبيقات الأخرى» ممنوح).
+///
+/// فيها ٣ أشكال يختار منها المستخدم من «شاشة الأذان» في إعدادات الصلاة:
+///   • `mosque` — مسجد ونجوم (خلفية ليلية بقبة المسجد)
+///   • `sakinah` — سكينة (زجاجي شفاف مع كل كلمات الأذان)
+///   • `noor` — نور ذهبي (حلقة ذهبية متوهجة حول الكلمة)
 ///
 /// الشاشة تقرأ الحالة الحيّة من الواجهة الأصلية عبر `NotificationService.adhanState()`
-/// كل ٢٠٠ مللي ثانية، فتقلبها مع الصوت المنطوق فعليًا: العبارة الجارية بتتغيّر
-/// في نفس اللحظة اللي بتبطّل فيها الكلمة، والقائمة تحت بتعرض كل العبارات
-/// بالترتيب مع تظليل الجارية.
+/// ١٠ مرات في الثانية، فتقلب الكلمة مع الصوت المنطوق فعليًا: العبارة الجارية
+/// بتتغيّر في نفس اللحظة اللي بتنطق فيها، والقائمة تحت بتظلل الجارية.
 class AdhanScreen extends StatefulWidget {
   const AdhanScreen({super.key});
 
@@ -22,12 +28,26 @@ class AdhanScreen extends StatefulWidget {
   State<AdhanScreen> createState() => _AdhanScreenState();
 }
 
-class _AdhanScreenState extends State<AdhanScreen> {
+class _AdhanScreenState extends State<AdhanScreen>
+    with SingleTickerProviderStateMixin {
+  static const Color _ink = Color(0xFF05080F);
+  static const Color _deep = Color(0xFF0E2420);
+  static const Color _gold = Color(0xFFE8B45A);
+  static const Color _goldLight = Color(0xFFF6D79B);
+  static const Color _cream = Color(0xFFF6EFE2);
+  static const Color _muted = Color(0xFFA9B4C4);
+
   Timer? _timer;
+  Timer? _closeTimer;
+  late final AnimationController _glow;
 
   bool _playing = false;
+  bool _wasPlaying = false;
+  bool _audioMuted = false;
   int _positionMs = 0;
+  int _durationMs = 0;
   String? _phrase;
+  String _screen = 'mosque';
   AdhanCueTable _cues = const AdhanCueTable(<AdhanCue>[]);
   int _fails = 0;
 
@@ -41,14 +61,21 @@ class _AdhanScreenState extends State<AdhanScreen> {
   @override
   void initState() {
     super.initState();
+    _glow = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 6),
+    )..repeat();
     _pull();
-    _timer = Timer.periodic(const Duration(milliseconds: 200), (_) => _pull());
+    _timer = Timer.periodic(const Duration(milliseconds: 100), (_) => _pull());
   }
 
   @override
   void dispose() {
     _timer?.cancel();
     _timer = null;
+    _closeTimer?.cancel();
+    _closeTimer = null;
+    _glow.dispose();
     // إلغاء وضع فوق القفل/إبقاء الشاشة صاحية عند إغلاق شاشة الأذان
     // (م٢) — القناة والطريقة موجودتان في MainActivity بنفس الاسم.
     unawaited(
@@ -80,19 +107,40 @@ class _AdhanScreenState extends State<AdhanScreen> {
 
     final bool playing = state['playing'] == true;
     final int position = (state['positionMs'] as num?)?.toInt() ?? 0;
+    final int duration = (state['durationMs'] as num?)?.toInt() ?? 0;
     final String? phrase = state['phrase'] as String?;
+    final String screen = (state['screen'] as String?) ?? _screen;
     final AdhanCueTable cues = _parseCues(state['cues']);
+
+    // أول ما الأذان يخلص (طبيعيًا): نسيب الشاشة شوية وبعدها نقفلها لوحدها.
+    if (_wasPlaying && !playing) {
+      _closeTimer ??= Timer(const Duration(milliseconds: 1800), () {
+        if (!mounted || _playing) return;
+        Navigator.of(context).maybePop();
+      });
+    } else if (playing) {
+      _wasPlaying = true;
+      _closeTimer?.cancel();
+      _closeTimer = null;
+    }
+    if (!playing && !_wasPlaying) {
+      _wasPlaying = false;
+    }
 
     if (_playing == playing &&
         _positionMs == position &&
+        _durationMs == duration &&
         _phrase == phrase &&
+        _screen == screen &&
         _sameCues(_cues, cues)) {
       return;
     }
     setState(() {
       _playing = playing;
       _positionMs = position;
+      _durationMs = duration;
       _phrase = phrase;
+      _screen = screen;
       _cues = cues;
     });
   }
@@ -125,8 +173,339 @@ class _AdhanScreenState extends State<AdhanScreen> {
     return true;
   }
 
+  Future<void> _mute() async {
+    if (_audioMuted) return;
+    await NotificationService.muteAdhan();
+    if (!mounted) return;
+    setState(() => _audioMuted = true);
+  }
+
+  Future<void> _stop() async {
+    await NotificationService.stopAdhan();
+    if (!mounted) return;
+    Navigator.of(context).maybePop();
+  }
+
   @override
   Widget build(BuildContext context) {
+    switch (_screen) {
+      case 'sakinah':
+        return _buildSakinah(context);
+      case 'noor':
+        return _buildNoor(context);
+      case 'mosque':
+      default:
+        return _buildMosque(context);
+    }
+  }
+
+  // ─────────────────────────── عناصر مشتركة ───────────────────────────
+
+  /// نص العبارة الجارية مع حركة تلاشي/تكبير ناعمة عند التغيير.
+  Widget _phraseAnimated(TextStyle style) {
+    final String phrase = _phrase ?? '';
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 180),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.96, end: 1.0).animate(animation),
+          child: child,
+        ),
+      ),
+      child: Text(
+        phrase,
+        key: ValueKey<String>(phrase),
+        textAlign: TextAlign.center,
+        style: style,
+      ),
+    );
+  }
+
+  int get _totalMs {
+    if (_durationMs > 0) return _durationMs;
+    if (_cues.cues.isEmpty) return 0;
+    return _cues.cues.last.end;
+  }
+
+  Widget _progressBar(Color color, {Color? track, double height = 4}) {
+    final int total = _totalMs;
+    final double value = total <= 0
+        ? 0.0
+        : (_positionMs / total).clamp(0.0, 1.0).toDouble();
+    final String minutes = (_positionMs ~/ 60000).toString();
+    final String seconds = ((_positionMs % 60000) ~/ 1000).toString().padLeft(
+      2,
+      '0',
+    );
+    return Column(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(height),
+          child: LinearProgressIndicator(
+            value: value,
+            minHeight: height,
+            backgroundColor: track ?? color.withValues(alpha: 0.15),
+            valueColor: AlwaysStoppedAnimation<Color>(color),
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          '$minutes:$seconds',
+          style: AppText.label.copyWith(color: _muted, fontSize: 11),
+        ),
+      ],
+    );
+  }
+
+  /// قائمة كل العبارات بالترتيب، والجارية مظللة.
+  Widget _cueList({required Color activeColor, required Color inactiveColor}) {
+    final int activeIndex = _cues.activeIndex(_positionMs);
+    return ListView.builder(
+      padding: EdgeInsets.zero,
+      itemCount: _cues.cues.length,
+      itemBuilder: (context, i) {
+        final AdhanCue cue = _cues.cues[i];
+        final bool active = i == activeIndex;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(
+            children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: activeColor.withValues(alpha: active ? 1 : 0.25),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  cue.text,
+                  textAlign: TextAlign.right,
+                  style: AppText.quran.copyWith(
+                    fontSize: 13.5,
+                    height: 1.55,
+                    color: active ? activeColor : inactiveColor,
+                    fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _plainHeader({
+    required Color titleColor,
+    required String subtitle,
+  }) {
+    return Column(
+      children: [
+        Text(
+          _playing ? 'حان وقت الصلاة' : 'انتهى الأذان',
+          style: AppText.headline.copyWith(fontSize: 19, color: titleColor),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          _playing ? subtitle : 'تقبّل الله',
+          style: AppText.bodySoft.copyWith(fontSize: 12, color: _muted),
+        ),
+      ],
+    );
+  }
+
+  Widget _staleBar() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'تعذّر قراءة حالة الأذان من النظام.',
+              style: AppText.label.copyWith(fontSize: 11, color: _muted),
+            ),
+          ),
+          TextButton(
+            onPressed: () {
+              _fails = 0;
+              setState(() {});
+              _pull();
+            },
+            child: Text(
+              'إعادة المحاولة',
+              style: AppText.label.copyWith(fontSize: 11, color: _goldLight),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// صف الأزرار: كتم + إيقاف (للأشكال الداكنة).
+  Widget _darkButtons() {
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _pillButton(
+                label: _audioMuted ? 'تم الكتم' : 'كتم الصوت',
+                icon: _audioMuted
+                    ? Icons.volume_off_rounded
+                    : Icons.volume_down_rounded,
+                primary: false,
+                onTap: _audioMuted ? null : _mute,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _pillButton(
+                label: 'إيقاف الأذان',
+                icon: Icons.stop_circle_outlined,
+                primary: true,
+                onTap: _stop,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: () => Navigator.of(context).maybePop(),
+          child: Text(
+            'العودة للتطبيق',
+            style: AppText.label.copyWith(color: _goldLight, fontSize: 12),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _pillButton({
+    required String label,
+    required IconData icon,
+    required bool primary,
+    required VoidCallback? onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          height: 50,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            color: primary
+                ? _gold
+                : Colors.white.withValues(alpha: 0.08),
+            border: primary
+                ? null
+                : Border.all(color: _goldLight.withValues(alpha: 0.35)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 18, color: primary ? _ink : _goldLight),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: AppText.label.copyWith(
+                  fontSize: 13,
+                  color: primary ? _ink : _goldLight,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ─────────────────────────── شكل ١: مسجد ونجوم ───────────────────────────
+
+  Widget _buildMosque(BuildContext context) {
+    return Scaffold(
+      backgroundColor: _ink,
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [_deep, _ink, _ink],
+            stops: [0.0, 0.5, 1.0],
+          ),
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 16, 22, 16),
+            child: Column(
+              children: [
+                _plainHeader(
+                  titleColor: _goldLight,
+                  subtitle: 'حيّ على الصلاة · حيّ على الفلاح',
+                ),
+                const SizedBox(height: 4),
+                Expanded(
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Positioned.fill(
+                        child: RepaintBoundary(
+                          child: CustomPaint(painter: _MosquePainter(_glow)),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: _phraseAnimated(
+                          TextStyle(
+                            fontFamily: 'Amiri',
+                            fontSize: 34,
+                            height: 1.6,
+                            fontWeight: FontWeight.w700,
+                            color: _cream,
+                            shadows: const [
+                              Shadow(
+                                color: Color(0xCC05080F),
+                                blurRadius: 12,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                _progressBar(_gold),
+                if (_cues.cues.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 86,
+                    child: _cueList(
+                      activeColor: _goldLight,
+                      inactiveColor: _muted,
+                    ),
+                  ),
+                ],
+                if (_stale) _staleBar(),
+                const SizedBox(height: 10),
+                _darkButtons(),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ─────────────────────────── شكل ٢: سكينة (زجاجي) ───────────────────────────
+
+  Widget _buildSakinah(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: AuroraBackground(
@@ -138,36 +517,7 @@ class _AdhanScreenState extends State<AdhanScreen> {
                 _header(),
                 const SizedBox(height: 14),
                 Expanded(child: _phraseCard()),
-                if (_stale) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'تعذّر قراءة حالة الأذان من النظام.',
-                          style: AppText.label.copyWith(
-                            fontSize: 11,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () {
-                          _fails = 0;
-                          setState(() {});
-                          _pull();
-                        },
-                        child: Text(
-                          'إعادة المحاولة',
-                          style: AppText.label.copyWith(
-                            fontSize: 11,
-                            color: AppColors.goldLight,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                if (_stale) ...[const SizedBox(height: 8), _staleBar()],
                 const SizedBox(height: 14),
                 _buttons(),
               ],
@@ -217,7 +567,6 @@ class _AdhanScreenState extends State<AdhanScreen> {
 
   /// بطاقة العبارة الجارية — نفس النص اللي بيعرضه الـ overlay الأصلي.
   Widget _phraseCard() {
-    final String? phrase = _phrase;
     return GlassPanel(
       radius: 28,
       blur: 32,
@@ -229,135 +578,60 @@ class _AdhanScreenState extends State<AdhanScreen> {
           Expanded(
             flex: 5,
             child: Center(
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: ScaleTransition(
-                    scale: Tween<double>(
-                      begin: 0.96,
-                      end: 1.0,
-                    ).animate(animation),
-                    child: child,
-                  ),
-                ),
-                child: Text(
-                  phrase ?? '',
-                  key: ValueKey<String?>(phrase),
-                  textAlign: TextAlign.center,
-                  style: AppText.quran.copyWith(
-                    fontSize: 28,
-                    height: 1.7,
-                    color: phrase == null
-                        ? AppColors.textMuted
-                        : AppColors.cream,
-                  ),
+              child: _phraseAnimated(
+                AppText.quran.copyWith(
+                  fontSize: 28,
+                  height: 1.7,
+                  color: _phrase == null ? AppColors.textMuted : AppColors.cream,
                 ),
               ),
             ),
           ),
-          if (_playing) _progress(),
+          if (_playing) _progressBar(AppColors.gold),
           if (_cues.cues.isNotEmpty) ...[
             const SizedBox(height: 14),
             Container(height: 1, color: AppColors.gold.withValues(alpha: 0.15)),
             const SizedBox(height: 10),
-            Expanded(flex: 4, child: _cueList()),
+            Expanded(
+              flex: 4,
+              child: _cueList(
+                activeColor: AppColors.goldLight,
+                inactiveColor: AppColors.textMuted,
+              ),
+            ),
           ],
         ],
       ),
     );
   }
 
-  /// شريط التقدّم: موضع التشغيل نسبةً لمدة الصوت.
-  Widget _progress() {
-    final int total = _cues.cues.isEmpty ? 0 : _cues.cues.last.end;
-    final double value = total <= 0
-        ? 0.0
-        : (_positionMs / total).clamp(0.0, 1.0).toDouble();
-    final String minutes = (_positionMs ~/ 60000).toString();
-    final String seconds = ((_positionMs % 60000) ~/ 1000).toString().padLeft(
-      2,
-      '0',
-    );
-    return Column(
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(3),
-          child: LinearProgressIndicator(
-            value: value,
-            minHeight: 4,
-            backgroundColor: AppColors.gold.withValues(alpha: 0.15),
-            valueColor: const AlwaysStoppedAnimation<Color>(AppColors.gold),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          '$minutes:$seconds',
-          style: AppText.label.copyWith(
-            color: AppColors.textMuted,
-            fontSize: 11,
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// قائمة كل العبارات بالترتيب، والجارية مظللة.
-  Widget _cueList() {
-    final int activeIndex = _cues.activeIndex(_positionMs);
-    return ListView.builder(
-      padding: EdgeInsets.zero,
-      itemCount: _cues.cues.length,
-      itemBuilder: (context, i) {
-        final AdhanCue cue = _cues.cues[i];
-        final bool active = i == activeIndex;
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Row(
-            children: [
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: active
-                      ? AppColors.gold
-                      : AppColors.gold.withValues(alpha: 0.22),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  cue.text,
-                  textAlign: TextAlign.right,
-                  style: AppText.quran.copyWith(
-                    fontSize: 14,
-                    height: 1.6,
-                    color: active ? AppColors.goldLight : AppColors.textMuted,
-                    fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   Widget _buttons() {
     return Column(
       children: [
-        GlassButton(
-          label: 'إيقاف الأذان',
-          icon: Icons.stop_circle_outlined,
-          primary: false,
-          expand: true,
-          onTap: () async {
-            await NotificationService.stopAdhan();
-            if (!mounted) return;
-            Navigator.of(context).maybePop();
-          },
+        Row(
+          children: [
+            Expanded(
+              child: GlassButton(
+                label: _audioMuted ? 'تم الكتم' : 'كتم الصوت',
+                icon: _audioMuted
+                    ? Icons.volume_off_rounded
+                    : Icons.volume_down_rounded,
+                primary: false,
+                expand: true,
+                onTap: _audioMuted ? null : _mute,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: GlassButton(
+                label: 'إيقاف الأذان',
+                icon: Icons.stop_circle_outlined,
+                primary: true,
+                expand: true,
+                onTap: _stop,
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 10),
         GlassButton(
@@ -369,4 +643,227 @@ class _AdhanScreenState extends State<AdhanScreen> {
       ],
     );
   }
+
+  // ─────────────────────────── شكل ٣: نور ذهبي ───────────────────────────
+
+  Widget _buildNoor(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF070604),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: RepaintBoundary(
+              child: CustomPaint(painter: _NoorPainter(_glow)),
+            ),
+          ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 16, 22, 16),
+              child: Column(
+                children: [
+                  _plainHeader(
+                    titleColor: _goldLight,
+                    subtitle: 'نور على نور',
+                  ),
+                  const SizedBox(height: 4),
+                  Expanded(
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: _phraseAnimated(
+                          TextStyle(
+                            fontFamily: 'Amiri',
+                            fontSize: 36,
+                            height: 1.6,
+                            fontWeight: FontWeight.w700,
+                            color: _goldLight,
+                            shadows: const [
+                              Shadow(color: Color(0x66E8B45A), blurRadius: 24),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  _progressBar(_gold),
+                  if (_cues.cues.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 86,
+                      child: _cueList(
+                        activeColor: _goldLight,
+                        inactiveColor: const Color(0xFF8C8272),
+                      ),
+                    ),
+                  ],
+                  if (_stale) _staleBar(),
+                  const SizedBox(height: 10),
+                  _darkButtons(),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// خلفية «مسجد ونجوم»: هالة ذهبية نابضة، نجوم، قبة المسجد ومئذنتين وهلال.
+class _MosquePainter extends CustomPainter {
+  _MosquePainter(this.animation) : super(repaint: animation);
+
+  final Animation<double> animation;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double w = size.width;
+    final double h = size.height;
+    final double t = animation.value; // 0..1 كل ٦ ثوانٍ
+    final double pulse = 0.5 + 0.5 * math.sin(t * math.pi * 2);
+
+    const Color gold = Color(0xFFE8B45A);
+    const Color goldLight = Color(0xFFF6D79B);
+
+    // هالة ضوئية خلف المسجد
+    final Paint glow = Paint()
+      ..color = Color.fromARGB((26 + (24 * pulse)).round(), 0xE8, 0xB4, 0x5A)
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(
+      Offset(w * 0.5, h * 0.78),
+      w * (0.30 + 0.04 * pulse),
+      glow,
+    );
+
+    // نجوم هادئة متلألئة
+    final List<Offset> stars = const [
+      Offset(0.14, 0.14),
+      Offset(0.84, 0.18),
+      Offset(0.24, 0.34),
+      Offset(0.74, 0.32),
+      Offset(0.50, 0.10),
+      Offset(0.10, 0.52),
+      Offset(0.90, 0.48),
+    ];
+    final Paint star = Paint();
+    for (int i = 0; i < stars.length; i++) {
+      final double a =
+          0.35 + 0.55 * math.sin(t * math.pi * 2 + i * 1.3).abs();
+      star.color = goldLight.withValues(alpha: a);
+      canvas.drawCircle(
+        Offset(stars[i].dx * w, stars[i].dy * h),
+        1.8 + (i % 2) * 0.8,
+        star,
+      );
+    }
+
+    // قبة المسجد ومئذنتين في الثلث السفلي
+    final double baseY = h * 0.92;
+    final double domeR = math.min(w * 0.19, 78);
+    final double cx = w * 0.5;
+    final Path path = Path()
+      ..moveTo(cx - domeR * 1.45, baseY)
+      ..lineTo(cx - domeR * 1.45, baseY - 30)
+      ..lineTo(cx - domeR * 1.25, baseY - 48)
+      ..lineTo(cx - domeR * 1.05, baseY - 30)
+      ..lineTo(cx - domeR, baseY - 30)
+      ..quadraticBezierTo(cx, baseY - domeR * 1.9, cx + domeR, baseY - 30)
+      ..lineTo(cx + domeR * 1.05, baseY - 30)
+      ..lineTo(cx + domeR * 1.25, baseY - 48)
+      ..lineTo(cx + domeR * 1.45, baseY - 30)
+      ..lineTo(cx + domeR * 1.45, baseY)
+      ..close();
+
+    final Paint fill = Paint()
+      ..color = Color.fromARGB(
+        (40 + (22 * pulse).round()),
+        0xE8,
+        0xB4,
+        0x5A,
+      )
+      ..style = PaintingStyle.fill;
+    final Paint stroke = Paint()
+      ..color = gold
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8;
+    canvas.drawPath(path, fill);
+    canvas.drawPath(path, stroke);
+
+    // هلال فوق القبة
+    final double cresY = baseY - domeR * 1.25 - 8;
+    canvas.drawCircle(Offset(cx, cresY), 6, stroke);
+  }
+
+  @override
+  bool shouldRepaint(covariant _MosquePainter oldDelegate) => false;
+}
+
+/// خلفية «نور ذهبي»: توهج ذهبي نابض في النص + حلقات نور + نجوم خفيفة.
+class _NoorPainter extends CustomPainter {
+  _NoorPainter(this.animation) : super(repaint: animation);
+
+  final Animation<double> animation;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset c = Offset(size.width * 0.5, size.height * 0.46);
+    final double t = animation.value;
+    final double pulse = 0.5 + 0.5 * math.sin(t * math.pi * 2);
+    final double maxR = math.max(size.width, size.height) * 0.55;
+
+    // توهج مركزي
+    final Paint glow = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          Color.fromARGB((70 + (40 * pulse)).round(), 0xE8, 0xB4, 0x5A),
+          const Color(0x00E8B45A),
+        ],
+      ).createShader(Rect.fromCircle(center: c, radius: maxR));
+    canvas.drawCircle(c, maxR, glow);
+
+    // حلقات نور متوسّعة
+    final Paint ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    for (int i = 0; i < 3; i++) {
+      final double phase = (t + i / 3.0) % 1.0;
+      final double r = 70 + phase * size.width * 0.42;
+      ring.color = _NoorPainter.goldLight.withValues(
+        alpha: (1 - phase) * 0.35,
+      );
+      canvas.drawCircle(c, r, ring);
+    }
+
+    // حلقة أساسية ثابتة نسبيًا بتنبض
+    ring
+      ..strokeWidth = 1.8
+      ..color = _NoorPainter.gold.withValues(alpha: 0.35 + 0.25 * pulse);
+    canvas.drawCircle(c, 92 + 6 * pulse, ring);
+
+    // نجوم خفيفة
+    final Paint star = Paint();
+    const List<Offset> stars = [
+      Offset(0.15, 0.18),
+      Offset(0.85, 0.15),
+      Offset(0.18, 0.72),
+      Offset(0.82, 0.68),
+      Offset(0.50, 0.09),
+    ];
+    for (int i = 0; i < stars.length; i++) {
+      final double a = 0.2 + 0.4 * math.sin(t * math.pi * 2 + i).abs();
+      star.color = _NoorPainter.goldLight.withValues(alpha: a);
+      canvas.drawCircle(
+        Offset(stars[i].dx * size.width, stars[i].dy * size.height),
+        1.6,
+        star,
+      );
+    }
+  }
+
+  static const Color gold = Color(0xFFE8B45A);
+  static const Color goldLight = Color(0xFFF6D79B);
+
+  @override
+  bool shouldRepaint(covariant _NoorPainter oldDelegate) => false;
 }
