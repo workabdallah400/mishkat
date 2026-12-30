@@ -1,7 +1,7 @@
 # خطة التظبيط والرفع — مِشكاة
 
 > الهدف: التطبيق يطلع لـ Google Play نظيف ومطابق، والكود يترفع على GitHub بترتيب.
-> آخر تحديث: ٢٠٢٦-١٢-٢٧ · الإصدار الحالي `1.0.4+5` · كل commits الخطة مرفوعة على `origin/main`
+> آخر تحديث: ٢٠٢٦-١٢-٣٠ · الإصدار الحالي `1.0.5+6` · كل commits الخطة مرفوعة على `origin/main` · GitHub Release `v1.0.5+6` منشور
 
 ---
 
@@ -130,6 +130,7 @@
 - [x] التحقق من التوقيع: `apksigner verify --print-certs` ⇒ `CN=Mishkat` · SHA-256 `4361d9a0…7a57ef3`.
 - [x] فحص الحجم وخط الأساس (مقارنة قبل/بعد) — **جميع الأصول < 100 MB** (hadeeth.json 13.8 MB، остальные صغيرة).
 - [x] نسخ الـ AAB لمجلد مستقل بتاريخ واضح (`dist/`).
+- [x] **GitHub Release `v1.0.5+6`** — **تم ٢٠٢٦-١٢-٣٠**: commit `2029b00` + tag `v1.0.5+6`، والـAPK `dist/mishkat-1.0.5+6.apk` (`67,252,122` بايت · SHA-256 `b6917633…39f9`) مرفوع كـasset على `https://github.com/workabdallah400/mishkat/releases/tag/v1.0.5%2B6`. نسخة المتجر `dist/mishkat-1.0.5+6.aab` (`65,836,434` بايت) جاهزة للرفع على Play.
 
 > ملاحظة بناء مهمة: المسار العربي `E:\ديني` بيكسر بعض مهام Gradle (`compileFlutterBuildDebug` بتفشل بـNPE) وكذلك `dart compile` في `bundleRelease`. الحل المُستخدم: نسخة عمل على مسار ASCII (`C:\mishkat_build`) — عبر `robocopy` بدون `build`/`.git` — والبناء منها. النسخة الناتجة مطابقة للشجرة المرفوعة. التفاصيل الكاملة في `docs/BUILD.md`.
 
