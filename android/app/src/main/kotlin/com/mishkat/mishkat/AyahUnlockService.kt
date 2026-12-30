@@ -181,6 +181,8 @@ class AyahUnlockService : Service() {
                 // عشان تشتغل من الخلفية وخارج التطبيق بدون حظر النظام.
                 if (isScreenOn) return
 
+                // وقت الأذان شاشة الأذان هي اللي تظهر — مش آية الفتح.
+                if (AdhanService.isPlaying) return
                 if (AyahRepository.isSnoozed(this@AyahUnlockService)) return
                 val now = SystemClock.elapsedRealtime()
                 if (AyahOverlay.isShowing || AyahPresence.visible) return
@@ -210,6 +212,7 @@ class AyahUnlockService : Service() {
     private fun triggerAyah() {
         fallbackCheck?.let { handler.removeCallbacks(it) }
         fallbackCheck = null
+        if (AdhanService.isPlaying) return
         if (Settings.canDrawOverlays(this)) {
             AyahOverlay.show(this)
         } else {

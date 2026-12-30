@@ -258,44 +258,14 @@ class _AdhanScreenState extends State<AdhanScreen>
     );
   }
 
-  /// قائمة كل العبارات بالترتيب، والجارية مظللة.
+  /// قائمة كل العبارات بالترتيب، والجارية مظللة، وبتتمرّر لوحدها للجارية.
   Widget _cueList({required Color activeColor, required Color inactiveColor}) {
     final int activeIndex = _cues.activeIndex(_positionMs);
-    return ListView.builder(
-      padding: EdgeInsets.zero,
-      itemCount: _cues.cues.length,
-      itemBuilder: (context, i) {
-        final AdhanCue cue = _cues.cues[i];
-        final bool active = i == activeIndex;
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Row(
-            children: [
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: activeColor.withValues(alpha: active ? 1 : 0.25),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  cue.text,
-                  textAlign: TextAlign.right,
-                  style: AppText.quran.copyWith(
-                    fontSize: 13.5,
-                    height: 1.55,
-                    color: active ? activeColor : inactiveColor,
-                    fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+    return _CueList(
+      cues: _cues.cues,
+      activeIndex: activeIndex,
+      activeColor: activeColor,
+      inactiveColor: inactiveColor,
     );
   }
 
@@ -706,6 +676,102 @@ class _AdhanScreenState extends State<AdhanScreen>
           ),
         ],
       ),
+    );
+  }
+}
+
+/// قائمة العبارات مع تمرير تلقائي للعبارة الجارية عشان تفضل ظاهرة دايمًا
+/// حتى لو القائمة أطول من المساحة.
+class _CueList extends StatefulWidget {
+  const _CueList({
+    required this.cues,
+    required this.activeIndex,
+    required this.activeColor,
+    required this.inactiveColor,
+  });
+
+  final List<AdhanCue> cues;
+  final int activeIndex;
+  final Color activeColor;
+  final Color inactiveColor;
+
+  @override
+  State<_CueList> createState() => _CueListState();
+}
+
+class _CueListState extends State<_CueList> {
+  final ScrollController _scroll = ScrollController();
+
+  @override
+  void didUpdateWidget(covariant _CueList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.activeIndex != widget.activeIndex) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
+    }
+  }
+
+  void _reveal() {
+    if (!mounted || !_scroll.hasClients) return;
+    final int count = widget.cues.length;
+    if (count <= 1) return;
+    final double max = _scroll.position.maxScrollExtent;
+    if (max <= 0) return;
+    // تقدير موقع العبارة الجارية بنسبة ترتيبها في القائمة (بما إن أطوال
+    // السطور مش ثابتة) — يخليها دايمًا داخل الجزء الظاهر من غير قراءة
+    // ارتفاع كل سطر على حدة.
+    final double fraction = widget.activeIndex / (count - 1);
+    final double target = (fraction * max).clamp(0.0, max).toDouble();
+    _scroll.animateTo(
+      target,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOut,
+    );
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.builder(
+      controller: _scroll,
+      padding: EdgeInsets.zero,
+      itemCount: widget.cues.length,
+      itemBuilder: (context, i) {
+        final AdhanCue cue = widget.cues[i];
+        final bool active = i == widget.activeIndex;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(
+            children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: widget.activeColor.withValues(alpha: active ? 1 : 0.25),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  cue.text,
+                  textAlign: TextAlign.right,
+                  style: AppText.quran.copyWith(
+                    fontSize: 13.5,
+                    height: 1.55,
+                    color: active ? widget.activeColor : widget.inactiveColor,
+                    fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -76,8 +76,10 @@ class MainActivity : FlutterActivity() {
         // مقفول — فبنخلي الشاشة تظهر فوق القفل وبتولّع الشاشة.
         if (route == "adhan") {
             lastAdhanRouteAt = SystemClock.elapsedRealtime()
-            // لو كان فيه overlay احتياطي ظهر، نشيله عشان شاشة Flutter تشتغل.
+            // لو كان فيه overlay احتياطي أو «آية الفتح» ظاهرين، نشيلهم عشان
+            // شاشة الأذان تبان لوحدها.
             AdhanOverlay.dismiss(this)
+            AyahOverlay.dismiss(this)
             showOverLockScreen()
         }
         super.onCreate(savedInstanceState)
@@ -104,6 +106,7 @@ class MainActivity : FlutterActivity() {
         if (route == "adhan") {
             lastAdhanRouteAt = SystemClock.elapsedRealtime()
             AdhanOverlay.dismiss(this)
+            AyahOverlay.dismiss(this)
             showOverLockScreen()
         } else {
             // رجوع عادي (أيقونة التطبيق أو مسار تاني): نلغي وضع الأذان.

@@ -258,43 +258,42 @@ class AdhanService : Service() {
             startForeground(NOTIF_ID, notification)
         }
 
+        // شاشة «آية الفتح» لو مفتوحة وقت بدء الأذان ما تفضلش فوق شاشة الأذان.
+        try {
+            AyahOverlay.dismiss(this)
+        } catch (_: Exception) {
+        }
+
         // الشاشة اللي بتفتح تلقائيًا:
         //
-        //  ١) لو التطبيق نفسه في المقدمة، أو فيه إذن «العرض فوق التطبيقات
-        //     التانية» (SYSTEM_ALERT_WINDOW): بنفتح شاشة الأذان (Flutter)
-        //     مباشرة من الخلفية — النظام بيسمح بفتح Activity من الخلفية لو
-        //     الإذن ده ممنوح، والشاشة بتظهر فوق شاشة القفل كمان (MainActivity
-        //     بيفعّل showWhenLocked/turnScreenOn لما يكون المسار adhan).
-        //  ٢) غير كده: بنبعت إشعار full-screen intent دايمًا. لو إذن «إشعارات
-        //     ملء الشاشة» ممنوح بيفتح الشاشة والجهاز مقفول؛ لو مرفوض النظام
-        //     بيعرض الإشعار كـ heads-up عالي الأهمية والمستخدم يضغط عليه.
+        //  ١) لو التطبيق في المقدمة: نفتح شاشة الأذان (Flutter) مباشرة.
+        //  ٢) غير كده (الجهاز مقفول/التطبيق في الخلفية) وإذن «إشعارات ملء
+        //     الشاشة» ممنوح: إشعار full-screen intent هو المسار الرسمي اللي
+        //     النظام بيستخدمه لفتح Activity من الخلفية فوق شاشة القفل — وإلا
+        //     أندرويد ١٥ بيمنع بدء النشاط من الخلفية (BAL) حتى مع إذن
+        //     «العرض فوق التطبيقات».
+        //  ٣) غير كده وفيه إذن «العرض فوق التطبيقات»: الـoverlay الأصلي كبديل.
+        //  ٤) غير كده: إشعار عالي الأهمية (heads-up) يفتح الشاشة لما يضغط.
         //
-        // بنستخدم مسار واحد بس عشان المستخدم ما يشوفش شاشة أذان اتنين.
+        // مسار واحد بس عشان المستخدم ما يشوفش شاشة أذان اتنين.
         val overlayAllowed = Settings.canDrawOverlays(this)
-        if (overlayAllowed || MainActivity.isVisible) {
-            Log.d(TAG, "adhan screen: launch activity (overlay=$overlayAllowed, visible=${MainActivity.isVisible})")
-            launchAdhanActivity()
-            if (overlayAllowed) {
-                // بعض الرومات بتشدّد في منع فتح النشاط من الخلفية رغم الإذن.
-                // لو النشاط ما وصلش خلال لحظتين، نعرض الـoverlay الأصلي كبديل
-                // عشان الشاشة ما تضيعش.
-                val before = MainActivity.lastAdhanRouteAt
-                handler.postDelayed({
-                    if (player != null && !finishing &&
-                        MainActivity.lastAdhanRouteAt == before
-                    ) {
-                        Log.w(TAG, "adhan activity did not start — using native overlay")
-                        usingOverlay = true
-                        if (Settings.canDrawOverlays(this)) {
-                            AdhanOverlay.show(this, adhanTitle)
-                            currentPhrase?.let { AdhanOverlay.setPhrase(it) }
-                        }
-                    }
-                }, 2000L)
+        when {
+            MainActivity.isVisible -> {
+                Log.d(TAG, "adhan screen: launch activity (foreground)")
+                launchAdhanActivity()
             }
-        } else {
-            Log.d(TAG, "adhan screen: full-screen notification (allowed=${canUseFullScreenIntent()})")
-            postFullScreen(pi)
+            canUseFullScreenIntent() -> {
+                Log.d(TAG, "adhan screen: full-screen intent")
+                postFullScreen(pi)
+            }
+            overlayAllowed -> {
+                Log.d(TAG, "adhan screen: native overlay")
+                usingOverlay = true
+            }
+            else -> {
+                Log.d(TAG, "adhan screen: heads-up notification fallback")
+                postFullScreen(pi)
+            }
         }
     }
 
