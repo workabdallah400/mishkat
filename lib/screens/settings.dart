@@ -8,6 +8,8 @@ import '../state.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../updater.dart';
+import '../widgets/adhan_screen_sheet.dart';
+import '../widgets/adhan_voice_sheet.dart';
 import '../widgets/glass.dart';
 import '../widgets/prayer_area_sheet.dart';
 import '../widgets/settings_row.dart';
@@ -284,6 +286,22 @@ class SettingsScreen extends StatelessWidget {
                     onChanged: state.setAdhanVibrationDuration,
                   ),
                 ],
+                Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
+                const _VibrateAfterAdhanBlock(),
+                Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
+                GlassSettingRow(
+                  title: 'صوت الأذان',
+                  subtitle: 'أصوات مصرية وعربية — اسمع واختار',
+                  icon: Icons.graphic_eq_rounded,
+                  onTap: () => showAdhanVoiceSheet(context),
+                ),
+                Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
+                GlassSettingRow(
+                  title: 'شاشة الأذان',
+                  subtitle: '٣ أشكال تختار منها + تفعيل ظهورها وقت الأذان',
+                  icon: Icons.fullscreen_rounded,
+                  onTap: () => showAdhanScreenSheet(context),
+                ),
                 Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
                 GlassSwitchRow(
                   title: 'تذكير سورة الكهف',
@@ -837,3 +855,119 @@ String _preAlertLabel(int minutes) =>
 
 /// وصف مدة اهتزاز الأذان بالعربي.
 String _vibrationLabel(int minutes) => arabicMinutes(minutes);
+
+/// «اهتزاز بعد الأذان»: المفتاح + مدة التحويل + تنبيه إذن «الوصول إلى عدم
+/// الإزعاج». بيتابع حالة الإذن لما المستخدم يرجع من إعدادات النظام.
+class _VibrateAfterAdhanBlock extends StatefulWidget {
+  const _VibrateAfterAdhanBlock();
+
+  @override
+  State<_VibrateAfterAdhanBlock> createState() =>
+      _VibrateAfterAdhanBlockState();
+}
+
+class _VibrateAfterAdhanBlockState extends State<_VibrateAfterAdhanBlock>
+    with WidgetsBindingObserver {
+  bool _allowed = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refreshAllowed();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshAllowed();
+  }
+
+  Future<void> _refreshAllowed() async {
+    final s = await NotificationService.ringerState();
+    if (!mounted) return;
+    final allowed = s['allowed'];
+    if (allowed is bool && allowed != _allowed) {
+      setState(() => _allowed = allowed);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    return Column(
+      children: [
+        GlassSwitchRow(
+          title: 'اهتزاز بعد الأذان',
+          subtitle: state.vibrateAfterAdhan
+              ? 'يحوّل الموبايل لاهتزاز ${arabicMinutes(state.vibrateAfterAdhanMinutes)} بعد الأذان ويرجع عادي'
+              : 'يحوّل وضع الموبايل لاهتزاز بعد ما الأذان يخلص',
+          icon: Icons.phone_iphone_rounded,
+          value: state.vibrateAfterAdhan,
+          onChanged: (v) {
+            state.toggleVibrateAfterAdhan(v);
+            if (v && !_allowed) {
+              showGlassToast(
+                context,
+                'فعّل إذن «الوصول إلى عدم الإزعاج» من تحت عشان الميزة تشتغل.',
+                icon: Icons.info_outline_rounded,
+              );
+            }
+          },
+        ),
+        if (state.vibrateAfterAdhan) ...[
+          Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
+          GlassSliderRow(
+            title: 'مدة الاهتزاز بعد الأذان',
+            icon: Icons.timer_outlined,
+            value: state.vibrateAfterAdhanMinutes,
+            min: AppState.vibrateAfterAdhanMinutesMin,
+            max: AppState.vibrateAfterAdhanMinutesMax,
+            label: arabicMinutes,
+            onChanged: state.setVibrateAfterAdhanMinutes,
+          ),
+          if (!_allowed)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.info_outline_rounded,
+                    size: 14,
+                    color: AppColors.goldLight,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      'محتاج إذن «الوصول إلى عدم الإزعاج» عشان التطبيق يقدر يغيّر وضع الرنين.',
+                      style: AppText.label.copyWith(
+                        fontSize: 10.5,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      await NotificationService.openNotificationPolicySettings();
+                    },
+                    child: Text(
+                      'السماح',
+                      style: AppText.label.copyWith(
+                        fontSize: 11,
+                        color: AppColors.goldLight,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}
