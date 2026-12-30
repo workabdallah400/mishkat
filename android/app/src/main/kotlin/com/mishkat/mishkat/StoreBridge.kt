@@ -33,28 +33,6 @@ object StoreBridge {
                         }
                         "clearProtection" ->
                             result.success(SettingsStore.clearProtection(this))
-                        "shareBackup" -> {
-                            val json = call.argument<String>("json")
-                            if (json.isNullOrEmpty()) {
-                                result.success(false)
-                                return@setMethodCallHandler
-                            }
-                            try {
-                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_SUBJECT, "نسخة احتياطية — مِشكاة")
-                                    putExtra(Intent.EXTRA_TEXT, json)
-                                }
-                                startActivity(
-                                    Intent.createChooser(sendIntent, "حفظ النسخة الاحتياطية"),
-                                )
-                                // true = قائمة المشاركة اتفتحت بس؛ اختيار
-                                // الوجهة والحفظ الفعلي عند المستخدم بعد كده.
-                                result.success(true)
-                            } catch (_: Exception) {
-                                result.success(false)
-                            }
-                        }
                         "shareText" -> {
                             val text = call.argument<String>("text") ?: ""
                             val subject = call.argument<String>("subject")

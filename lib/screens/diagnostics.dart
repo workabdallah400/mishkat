@@ -145,6 +145,14 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
     final scheduleErrorTime =
         ((data['lastScheduleErrorTime'] ?? data['scheduleErrorTime']) as num?)
             ?.toInt();
+    final lastHealAt = (data['lastHealAt'] as num?)?.toInt();
+    final lastPowerRecoveryAt = (data['lastPowerRecoveryAt'] as num?)?.toInt();
+    final lastUpdateCheckAt = (data['lastUpdateCheckAt'] as num?)?.toInt();
+    final lastUpdateResult = data['lastUpdateResult']?.toString();
+    final updateResultLabel =
+        (lastUpdateResult == null || lastUpdateResult.isEmpty)
+        ? ''
+        : ' · $lastUpdateResult';
 
     // قبل وصول البيانات ما نعرضش حالات افتراضية «مقفولة/غير مسموح» —
     // حالة تحميل أو فشل صريحة بس.
@@ -322,6 +330,22 @@ class _DiagnosticsScreenState extends State<DiagnosticsScreen> {
                       label: 'شبكة الأمان الدورية',
                       value: healJob ? 'شغّالة' : 'متوقفة',
                       good: healJob,
+                    ),
+                    _divider(),
+                    _DiagRow(
+                      label: 'آخر إصلاح (heal)',
+                      value: _when(lastHealAt),
+                    ),
+                    _divider(),
+                    _DiagRow(
+                      label: 'آخر استرجاع طاقة',
+                      value: _when(lastPowerRecoveryAt),
+                    ),
+                    _divider(),
+                    _DiagRow(
+                      label: 'آخر فحص تحديث',
+                      value:
+                          '${_when(lastUpdateCheckAt)}$updateResultLabel',
                     ),
                     _divider(),
                     _DiagRow(

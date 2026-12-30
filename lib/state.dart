@@ -87,7 +87,7 @@ class AppState extends ChangeNotifier {
   final List<int> bookmarks = [];
 
   /// معرّفات الأحاديث المحفوظة — الأحدث في الأول. متوافقة مع النسخ
-  /// الاحتياطي والاستيراد؛ النسخ القديمة بدون المفتاح بتبدأ فاضية.
+  /// الاحتياطي؛ النسخ القديمة بدون المفتاح بتبدأ فاضية.
   final List<int> savedHadeeths = [];
 
   /// اسم المحافظة المختارة يدويًا للمواقيت؛ null ⇒ أقرب محافظة للموقع (في الذاكرة).
@@ -328,59 +328,6 @@ class AppState extends ChangeNotifier {
     'completedWards': completedWards,
     'lastWardDate': _lastWardDate,
   };
-
-  /// إصدار صيغة النسخة الاحتياطية المُصدّرة. النسخ القديمة (خريطة حالة
-  /// مسطّحة بدون غلاف) لسه مقبولة في الاستيراد لو صالحة فعلًا.
-  static const int backupVersion = 1;
-
-  /// مفاتيح حالة معروفة — للتمييز بين نسخة حقيقية وأي JSON عشوائي.
-  static const Set<String> _knownStateKeys = {
-    'ayahIndex', 'ayahsDone', 'salawatCount', 'salawatDay', 'tasbihCount',
-    'adhkarCounters', 'todayAyahs', 'todayLetters', 'weekAyahs',
-    'totalLetters', 'statsDay', 'statsWeek', 'reciter', 'salawatInterval',
-    'salawatLastInterval', 'quietHours', 'quietStartHour', 'quietEndHour',
-    'salawatVoiceMode', 'azanEnabled', 'fridayKahf', 'adhkarReminder',
-    'bookmarks', 'ayahOnUnlock', 'salawatLoud', 'prayerAreaName',
-    'onlineMap', 'preAlert', 'preAlertEnabled', 'preAlertMinutes',
-    'adhanVibration', 'adhanVibrationDuration',
-    'glassMotion', 'paperMode', 'onLightScreen',
-    'textScale', 'khatmaDays', 'onboarded', 'permissionsAsked',
-    'completedPrayers', 'completedPrayersDay', 'completedWards',
-    'lastWardDate', 'savedHadeeths',
-  };
-
-  /// النسخة المُصدّرة: غلاف فيه رقم إصدار + الحالة كاملة.
-  Map<String, dynamic> toBackupJson() => {
-    'mishkatBackupVersion': backupVersion,
-    'app': 'mishkat',
-    'data': toJson(),
-  };
-
-  /// يتحقق إن الخريطة نسخة احتياطية صالحة ويرجع خريطة الحالة الداخلية،
-  /// أو null لو مش نسخة (حتى {} أو JSON فيه مفاتيح غريبة). النسخة
-  /// الحقيقية دايمًا فيها مفاتيح حالة كتير معروفة؛ أقل من كده مرفوض.
-  static Map<String, dynamic>? validateBackup(Map<String, dynamic> map) {
-    Map<String, dynamic> data = map;
-    if (map.containsKey('mishkatBackupVersion') ||
-        map.containsKey('data')) {
-      final version = _safeInt(map['mishkatBackupVersion'], -1);
-      if (version < 1 || version > backupVersion) return null;
-      final inner = map['data'];
-      if (inner is Map<String, dynamic>) {
-        data = inner;
-      } else if (inner is Map) {
-        data = Map<String, dynamic>.from(inner);
-      } else {
-        return null;
-      }
-    }
-    var known = 0;
-    for (final key in data.keys) {
-      if (_knownStateKeys.contains(key)) known++;
-    }
-    if (known < 8) return null;
-    return data;
-  }
 
   void _commit() {
     _settingsRevision++;
@@ -938,7 +885,7 @@ class AppState extends ChangeNotifier {
     _commit();
   }
 
-  /// يرجّع كل الحقول للافتراضي — أساس الاستبدال الكامل في الاستيراد
+  /// يرجّع كل الحقول للافتراضي — أساس إعادة الضبط الكاملة
   /// والحذف، عشان أي قيمة ناقصة ما تتسربش من الحالة الحالية.
   void _resetToDefaults() {
     ayahIndex = 0;
@@ -986,28 +933,9 @@ class AppState extends ChangeNotifier {
     _lastWardDate = '';
   }
 
-  /// الاستيراد بيستبدل الحالة كلها — مفيش أي بقايا من الحالة القديمة
-  /// (علامات مرجعية/صلوات/أوراد) لو الملف المستورد مش حاوي عليها:
-  /// القيم الناقصة ترجع للافتراضي. بيرجع false من غير ما يلمس أي حاجة
-  /// لو الخريطة مش نسخة احتياطية صالحة (شوف validateBackup). الترتيب:
-  /// إنهاء الحماية (قرار صريح) ثم استبدال الحالة وإشعار الواجهة ثم
-  /// مزامنة التذكيرات/آية الفتح أصلًا ثم الحفظ.
-  Future<bool> restoreFromJson(Map<String, dynamic> map) async {
-    final data = validateBackup(map);
-    if (data == null) return false;
-    if (dataWriteProtected) await _clearProtectionIfNeeded();
-    _resetToDefaults();
-    _restore(data);
-    _settingsRevision++;
-    notifyListeners();
-    await applyNativeSettings();
-    await _persist();
-    return true;
-  }
-
-  /// إنهاء وضع حماية البيانات لو شغّال (بقرار صريح: استيراد/حذف/اعتماد
-  /// الحالي). لو الطبقة الأصلية ما أكّدتش، الحماية بتفضل والحفظ بيروح
-  /// لمفتاح الاسترجاع — مفيش فقد صامت في أي حالة.
+  /// إنهاء وضع حماية البيانات لو شغّال (بقرار صريح: حذف/اعتماد الحالي).
+  /// لو الطبقة الأصلية ما أكّدتش، الحماية بتفضل والحفظ بيروح لمفتاح
+  /// الاسترجاع — مفيش فقد صامت في أي حالة.
   Future<void> _clearProtectionIfNeeded() async {
     if (!dataWriteProtected) return;
     try {

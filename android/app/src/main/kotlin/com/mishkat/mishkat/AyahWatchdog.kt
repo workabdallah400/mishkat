@@ -14,7 +14,10 @@ import android.util.Log
 /// التطبيقات الأخيرة، ووقتها `USER_PRESENT` مابيوصلش حد. الحل: منبّه دوري
 /// خفيف كل ٤٥ دقيقة يشيك إن الخدمة شغّالة ويشغّلها تاني لو اتقتلت.
 /// المنبّه بيفضل مجدول بعد إعادة التشغيل (BootReceiver) وبعد أي إغلاق.
-/// الفاصل ٣٠–٦٠ دقيقة (مش exact) عشان البطارية وسياسات Play.
+/// الفاصل ٤٥ دقيقة عشان البطارية. المنبّه بيتسجّل «دقيق + allow while idle»
+/// لما إذن المنبّهات الدقيقة متاح لأن: (١) غير الدقيق في الـDoze/توفير الطاقة
+/// ممكن يتأجّل لمدة طويلة، (٢) أندرويد ١٢+ بيسمح ببدء خدمة أمامية من الخلفية
+/// من بث منبّه دقيق بس. لو الإذن مش متاح بنرجع لغير الدقيق.
 object AyahWatchdog {
     private const val TAG = "MishkatAyah"
     private const val REQUEST = 720001
@@ -31,9 +34,20 @@ object AyahWatchdog {
         val pi = pending(context)
         try {
             if (Build.VERSION.SDK_INT >= 23) {
-                // غير دقيق عمدًا: النظام يجمّعه مع منبّهات تانية، وده مقبول
-                // (المطلوب إن الخدمة ترجع خلال أقل من ساعة، مش في ثانية محددة).
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMs, pi)
+                var exact = false
+                val canExact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+                if (canExact) {
+                    try {
+                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMs, pi)
+                        exact = true
+                    } catch (_: SecurityException) {
+                        // الإذن اتسحب بين الفحص والتنفيذ — نرجع لغير الدقيق.
+                        exact = false
+                    }
+                }
+                if (!exact) {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMs, pi)
+                }
             } else {
                 am.set(AlarmManager.RTC_WAKEUP, whenMs, pi)
             }

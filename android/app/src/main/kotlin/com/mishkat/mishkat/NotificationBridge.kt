@@ -337,6 +337,12 @@ object NotificationBridge {
                                 NotificationManagerCompat.from(this).areNotificationsEnabled()
                             out["exact"] = NotificationScheduler.canExact(this)
                             out["healJob"] = MishkatHealJobService.isScheduled(this)
+                            // سطر التشخيص: آخر إصلاح/استرجاع طاقة وآخر فحص تحديث ونتيجته.
+                            out["lastHealAt"] = RecoveryLog.lastHeal(this)
+                            out["lastPowerRecoveryAt"] = RecoveryLog.lastPowerRecovery(this)
+                            out["lastUpdateCheckAt"] = UpdateState.lastCheckMs(this)
+                            out["lastUpdateResult"] = UpdateState.lastResult(this)
+                            out["updateStatus"] = UpdateState.status(this)
                             val am = getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
                             out["ringerMode"] = when (am?.ringerMode) {
                                 android.media.AudioManager.RINGER_MODE_SILENT -> "silent"
@@ -573,9 +579,33 @@ object NotificationBridge {
                             )
                         }
 
+                        // «جرّب آية الفتح» من الإعدادات: التطبيق في المقدمة، فبنفتح
+                        // شاشة الآية الحقيقية (AyahActivity) مباشرة فوق الـActivity
+                        // بدل إشعار ملء الشاشة اللي بيتحول لإشعار عادي/توست أو
+                        // ما يظهرش خالص لو إذن الإشعارات مقفول.
                         "showAyahNow" -> {
-                            AyahNotifier.show(this)
-                            result.success(true)
+                            val index = AyahRepository.currentIndex(this)
+                            val previewIntent = Intent(activity, AyahActivity::class.java).apply {
+                                putExtra(AyahActivity.EXTRA_INDEX, index)
+                                putExtra(AyahActivity.EXTRA_PREVIEW, true)
+                            }
+                            // إشعار/overlay آية قديم معلّق ما يفضلش معلّق مع المعاينة.
+                            try {
+                                NotificationManagerCompat.from(this)
+                                    .cancel(AyahNotifier.NOTIFICATION_ID)
+                            } catch (_: Exception) {
+                            }
+                            AyahOverlay.dismiss(this)
+                            val opened = try {
+                                activity.startActivity(previewIntent)
+                                true
+                            } catch (e: Exception) {
+                                NotificationScheduler.recordScheduleError(this, "showAyahNow", e)
+                                // آخر ملاذ لو فتح الشاشة نفسه فشل: المسار القديم.
+                                AyahNotifier.show(this, index)
+                                false
+                            }
+                            result.success(opened)
                         }
 
                         "canDrawOverlays" -> result.success(
@@ -595,6 +625,41 @@ object NotificationBridge {
                                 NotificationScheduler.recordScheduleError(
                                     this,
                                     "openOverlaySettings",
+                                    e,
+                                )
+                                result.success(false)
+                            }
+                        }
+
+                        // إذن «تثبيت تطبيقات غير معروفة» (أندرويد ٨+) — مطلوب
+                        // عشان مثبّت النظام يقدر يثبّت تحديث التطبيق المنزّل.
+                        "canInstallPackages" -> result.success(
+                            if (Build.VERSION.SDK_INT >= 26) {
+                                packageManager.canRequestPackageInstalls()
+                            } else {
+                                true
+                            },
+                        )
+
+                        "openInstallSettings" -> {
+                            try {
+                                if (Build.VERSION.SDK_INT >= 26) {
+                                    startActivity(
+                                        Intent(
+                                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                            Uri.parse("package:$packageName"),
+                                        ),
+                                    )
+                                } else {
+                                    startActivity(
+                                        Intent(Settings.ACTION_SECURITY_SETTINGS),
+                                    )
+                                }
+                                result.success(true)
+                            } catch (e: Exception) {
+                                NotificationScheduler.recordScheduleError(
+                                    this,
+                                    "openInstallSettings",
                                     e,
                                 )
                                 result.success(false)

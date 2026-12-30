@@ -83,8 +83,7 @@ void main() {
 
     state.setPreAlertMinutes(20);
     state.togglePreAlertEnabled(false);
-    final restored = AppState();
-    await restored.restoreFromJson(state.toJson());
+    final restored = AppState(saved: state.toJson());
     expect(restored.preAlertMinutes, 20);
     expect(restored.preAlertEnabled, isFalse);
 
@@ -107,14 +106,12 @@ void main() {
           'paperMode': false,
         };
 
-    final off = AppState();
-    expect(await off.restoreFromJson(legacy(false)), isTrue);
+    final off = AppState(saved: legacy(false));
     expect(off.preAlertEnabled, isFalse);
     expect(off.preAlertMinutes, 10);
     expect(off.effectivePreAlertMinutes, 0);
 
-    final on = AppState();
-    expect(await on.restoreFromJson(legacy(true)), isTrue);
+    final on = AppState(saved: legacy(true));
     expect(on.preAlertEnabled, isTrue);
     expect(on.preAlertMinutes, 10);
     expect(on.effectivePreAlertMinutes, 10);

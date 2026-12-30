@@ -114,28 +114,6 @@ void main() {
     expect(state.totalLetters, 965);
   });
 
-  test('التحقق من النسخة: غلاف بإصدار ونسخة قديمة صالحة بس', () {
-    final state = AppState();
-    state.ayahsDone = 42;
-    final exported = state.toBackupJson();
-    expect(exported['mishkatBackupVersion'], AppState.backupVersion);
-    expect(AppState.validateBackup(exported)?['ayahsDone'], 42);
-    expect(AppState.validateBackup(state.toJson())?['ayahsDone'], 42);
-    expect(AppState.validateBackup({}), isNull);
-    expect(AppState.validateBackup({'ayahsDone': 1}), isNull);
-    expect(
-      AppState.validateBackup({
-        'mishkatBackupVersion': 99,
-        'data': state.toJson(),
-      }),
-      isNull,
-    );
-    expect(
-      AppState.validateBackup({'mishkatBackupVersion': 1, 'data': {}}),
-      isNull,
-    );
-  });
-
   test('تلف بدون نسخة: الحفظ يتحول للاسترجاع ومش بيلمس الأصل', () async {
     loadEnvelope = {
       'status': 'corrupt',

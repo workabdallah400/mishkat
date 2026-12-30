@@ -123,6 +123,27 @@ void main() {
       matchesGoldenFile('goldens/06_settings.png'),
     );
 
+    // الجزء السفلي: صف «تحديث التطبيق» + الخصوصية من غير عبارات الحساب/التتبّع.
+    await tester.ensureVisible(find.text('تحديث التطبيق'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await expectLater(
+      find.byType(MishkatApp),
+      matchesGoldenFile('goldens/09_settings_privacy.png'),
+    );
+
+    // شاشة «الأذونات» الجديدة بكل الأذونات وحالاتها.
+    await tester.ensureVisible(find.text('الأذونات'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('الأذونات'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    await expectLater(
+      find.byType(MishkatApp),
+      matchesGoldenFile('goldens/10_permissions.png'),
+    );
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });

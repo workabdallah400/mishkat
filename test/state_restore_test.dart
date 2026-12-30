@@ -67,7 +67,7 @@ void main() {
     expect(state.salawatLastInterval, 60);
   });
 
-  test('الأحاديث المحفوظة بتترجع كاملة بعد النسخ والاسترجاع', () {
+  test('الأحاديث المحفوظة بتترجع كاملة بعد الحفظ والتحميل', () {
     final first = AppState();
     first.toggleSavedHadeeth(120);
     first.toggleSavedHadeeth(45);
@@ -75,9 +75,8 @@ void main() {
     // الأحدث أولًا.
     expect(first.savedHadeeths, [900, 45, 120]);
 
-    final backup = first.toBackupJson();
-    final json = jsonDecode(jsonEncode(backup)) as Map<String, dynamic>;
-    final restored = AppState(saved: AppState.validateBackup(json)!);
+    final json = jsonDecode(jsonEncode(first.toJson())) as Map<String, dynamic>;
+    final restored = AppState(saved: json);
 
     expect(restored.savedHadeeths, [900, 45, 120]);
     expect(restored.isHadeethSaved(45), isTrue);
@@ -132,40 +131,5 @@ void main() {
     expect(state.completedWards, 0);
     expect(state.dayNumber, 1);
     expect(state.salawatCount, 42);
-  });
-
-  test('الاستيراد بيستبدل كل الحالة ومفيش بقايا', () async {
-    final state = AppState();
-    state.toggleBookmark(5);
-    state.togglePrayer('الفجر');
-    state.setTextScale(1.3);
-
-    final ok = await state.restoreFromJson({
-      'ayahIndex': 10,
-      'ayahsDone': 10,
-      'salawatCount': 3,
-      'tasbihCount': 4,
-      'todayAyahs': 2,
-      'weekAyahs': 9,
-      'reciter': 'Alafasy_128kbps',
-      'khatmaDays': 30,
-      'onboarded': true,
-    });
-
-    expect(ok, isTrue);
-    expect(state.bookmarks, isEmpty);
-    expect(state.completedPrayers, isEmpty);
-    expect(state.ayahsDone, 10);
-    // قيمة ناقصة في النسخة ترجع للافتراضي مش تتسرب من الحالة الحالية.
-    expect(state.textScale, 1.0);
-  });
-
-  test('استيراد JSON مش نسخة صالحة بيترفض من غير ما يلمس الحالة', () async {
-    final state = AppState();
-    state.ayahsDone = 77;
-
-    expect(await state.restoreFromJson({}), isFalse);
-    expect(await state.restoreFromJson({'foo': 1, 'bar': 2}), isFalse);
-    expect(state.ayahsDone, 77);
   });
 }

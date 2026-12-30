@@ -1,6 +1,6 @@
 # البناء والإصدار — مِشكاة (أندرويد فقط)
 
-> آخر تحديث: ٢٠٢٦-١٢-٢٧ · الإصدار الحالي `1.0.4+5`
+> آخر تحديث: ٢٠٢٦-١٢-٢٩ · الإصدار الحالي `1.0.5+6`
 
 ## قاعدة الإصدارات
 
@@ -9,6 +9,9 @@
   Play يرفض أي AAB برقم سبق رفعه.
 - الرقم في `pubspec.yaml` فقط؛ `android/app/build.gradle.kts` يقرأه من
   `flutter.versionCode` / `flutter.versionName` بلا تعديل يدوي.
+- تاج GitHub Release لازم يكون `vX.Y.Z+N` بنفس `versionName` و`versionCode`
+  الحقيقيين للـAPK. التاجات القديمة `vX.Y.Z` تُقارن بالاسم فقط (فمش بتسبب
+  إعادة تنزيل لنفس النسخة).
 
 ## تحذير: المسار العربي يكسر البناء
 
@@ -65,6 +68,7 @@ flutter build apk --release
 
 1. `dart analyze lib test` ⇒ `No issues found!`
 2. `flutter test` ⇒ الكل أخضر (الـgoldens تُحدَّث فقط للتغيير الواجهي المقصود).
+2.5 `X:\android\gradlew.bat -p X:\android :app:testDebugUnitTest` ⇒ اختبارات Kotlin للمنطق الخفيف أخضر.
 3. `versionCode` أكبر من آخر AAB مرفوع.
 4. `dist/` فيه الملفان بالرقم الجديد.
 5. مراجعة `git diff` للتغييرات — خصوصًا `AndroidManifest.xml`.

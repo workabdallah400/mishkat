@@ -27,6 +27,10 @@ object AyahPresence {
 /// شاشة الآية التي تظهر فوق شاشة القفل مع كل فتح للجهاز.
 class AyahActivity : Activity() {    companion object {
         const val EXTRA_INDEX = "index"
+
+        /// وضع المعاينة («جرّب آية الفتح» من الإعدادات): نفس الشكل والأزرار،
+        /// لكن «تم» و«الآية التالية» ما تقدّمش تقدّم آية الفتح الحقيقي.
+        const val EXTRA_PREVIEW = "preview"
         private const val INK = 0xFF05080F.toInt()
         private const val DEEP = 0xFF0E2420.toInt()
         private const val GOLD = 0xFFE8B45A.toInt()
@@ -36,10 +40,12 @@ class AyahActivity : Activity() {    companion object {
     }
 
     private var shownIndex: Int? = null
+    private var preview = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showOverLock()
+        preview = intent.getBooleanExtra(EXTRA_PREVIEW, false)
         render(intent.getIntExtra(EXTRA_INDEX, AyahRepository.currentIndex(this)))
     }
 
@@ -49,6 +55,7 @@ class AyahActivity : Activity() {    companion object {
         super.onNewIntent(intent)
         if (intent == null) return
         setIntent(intent)
+        preview = intent.getBooleanExtra(EXTRA_PREVIEW, false)
         render(intent.getIntExtra(EXTRA_INDEX, AyahRepository.currentIndex(this)))
     }
 
@@ -194,7 +201,10 @@ class AyahActivity : Activity() {    companion object {
                 setColor(GOLD)
             }
             setOnClickListener {
-                AyahRepository.advanceFromNative(this@AyahActivity, safeIndex)
+                // في المعاينة «تم» تقفل بس من غير ما تقدّم الختمة الحقيقية.
+                if (!preview) {
+                    AyahRepository.advanceFromNative(this@AyahActivity, safeIndex)
+                }
                 finish()
             }
         }
@@ -217,7 +227,10 @@ class AyahActivity : Activity() {    companion object {
                 setStroke(dp(1), 0x40F6D79B)
             }
             setOnClickListener {
-                AyahRepository.advanceFromNative(this@AyahActivity, safeIndex)
+                // في المعاينة «الآية التالية» تتنقل محليًا بس من غير تقدّم حقيقي.
+                if (!preview) {
+                    AyahRepository.advanceFromNative(this@AyahActivity, safeIndex)
+                }
                 render(safeIndex + 1)
             }
         }
@@ -265,7 +278,11 @@ class AyahActivity : Activity() {    companion object {
         column.addView(Space(this), LinearLayout.LayoutParams(1, dp(6)))
 
         val hint = TextView(this).apply {
-            text = "لن تُحسب في الختمة إلا بالضغط على «تم» أو «الآية التالية»."
+            text = if (preview) {
+                "معاينة فقط — لن تُحتسب في الختمة ولن يتغيّر تقدّم آية الفتح."
+            } else {
+                "لن تُحسب في الختمة إلا بالضغط على «تم» أو «الآية التالية»."
+            }
             setTextColor(MUTED)
             textSize = 10.5f
             gravity = Gravity.CENTER

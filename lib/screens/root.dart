@@ -11,7 +11,6 @@ import 'khatma.dart';
 import 'light.dart';
 import 'mosque.dart';
 import 'settings.dart';
-import 'startup_permissions.dart';
 
 class RootShell extends StatefulWidget {
   const RootShell({super.key});
@@ -45,20 +44,12 @@ class _RootShellState extends State<RootShell>
     WidgetsBinding.instance.addPostFrameCallback((_) => _setupOnce());
   }
 
-  /// أول فتح: نطلب الموقع وكل الأذونات مرة واحدة (الإشعارات ليها بوابة إلزامية).
+  /// أول فتح: نستخدم الموقع الممنوح من غير طلب إذن تلقائي.
+  /// الأذونات كلها مكانها «الأذونات» في «المزيد» (والإشعارات ليها بوابة إلزامية).
   Future<void> _setupOnce() async {
     final state = AppScope.of(context);
     if (!Platform.isAndroid) return;
-    await state.locateForNearest(requestPermission: !state.permissionsAsked);
-    if (!mounted || state.permissionsAsked) return;
-    await showGlassSheet<void>(
-      context,
-      child: StartupPermissionsSheet(state: state),
-    );
-    // لو اتقفلت بالسحب أو زر الرجوع برضه نسجّلها كعرضت — عشان ما تظهرش
-    // مع كل تشغيل.
-    if (!mounted) return;
-    state.markPermissionsAsked();
+    await state.locateForNearest(requestPermission: false);
   }
 
   @override

@@ -403,8 +403,23 @@ class _MosqueScreenState extends State<MosqueScreen> {
         children: [
           Row(
             children: [
-              Text('أقرب جامع', style: AppText.display.copyWith(fontSize: 28)),
-              const Spacer(),
+              // Flexible + scale down: على الشاشات الضيقة (٣٦٠dp) العنوان يقصر
+              // بدل ما الصف يعمل overflow مع الأزرار الأربعة.
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      'أقرب جامع',
+                      style: AppText.display.copyWith(fontSize: 28),
+                      maxLines: 1,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
               GlassIconButton(
                 icon: Icons.public_rounded,
                 tooltip: 'اختار منطقتك',
@@ -934,7 +949,14 @@ class _Tag extends StatelessWidget {
         children: [
           Icon(icon, size: 12, color: AppColors.textSecondary),
           const SizedBox(width: 5),
-          Text(label, style: AppText.label.copyWith(fontSize: 10)),
+          Flexible(
+            child: Text(
+              label,
+              style: AppText.label.copyWith(fontSize: 10),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       ),
     );

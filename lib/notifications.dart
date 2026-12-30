@@ -533,7 +533,9 @@ class NotificationService {
     }
   }
 
-  /// يعرض آية الفتح الآن للتجربة.
+  /// يعرض آية الفتح الآن للتجربة: يفتح شاشة آية الفتح الحقيقية مباشرة
+  /// في وضع معاينة (نفس الشكل والأزرار، من غير ما يقدّم تقدّم الختمة
+  /// الحقيقي) — مش إشعار ولا توست، ومن غير الاعتماد على إذن الإشعارات.
   static Future<void> showAyahNow() async {
     try {
       await _channel.invokeMethod('showAyahNow');
@@ -552,6 +554,21 @@ class NotificationService {
   static Future<void> openOverlaySettings() async {
     try {
       await _channel.invokeMethod('openOverlaySettings');
+    } catch (_) {}
+  }
+
+  /// إذن «تثبيت تطبيقات غير معروفة» (أندرويد ٨+) المطلوب لتثبيت التحديث.
+  static Future<bool> canInstallPackages() async {
+    try {
+      return await _channel.invokeMethod<bool>('canInstallPackages') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> openInstallSettings() async {
+    try {
+      await _channel.invokeMethod('openInstallSettings');
     } catch (_) {}
   }
 

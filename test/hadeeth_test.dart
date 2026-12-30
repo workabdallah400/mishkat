@@ -370,26 +370,18 @@ void main() {
     expect(dirty.savedHadeeths, [100, 3, 7]);
   });
 
-  test('المحفوظة: النسخ الاحتياطي والاستيراد وإعادة الضبط', () async {
+  test('المحفوظة: الحفظ والتحميل وإعادة الضبط', () async {
     final state = AppState();
     state.toggleSavedHadeeth(65048);
-    final backup = state.toBackupJson();
-    expect(AppState.validateBackup(backup), isNotNull);
+    expect(AppState(saved: state.toJson()).savedHadeeths, [65048]);
 
-    final target = AppState();
-    target.toggleSavedHadeeth(999);
-    expect(await target.restoreFromJson(backup), isTrue);
-    expect(target.savedHadeeths, [65048]);
+    // نسخة قديمة بدون savedHadeeths تبدأ فاضية من غير ما ترمي.
+    final old = Map<String, dynamic>.from(state.toJson())
+      ..remove('savedHadeeths');
+    expect(AppState(saved: old).savedHadeeths, isEmpty);
 
-    // استيراد نسخة قديمة بدون savedHadeeths يمسح المحفوظة من غير ما يرمي.
-    final oldBackup = state.toBackupJson();
-    (oldBackup['data'] as Map<String, dynamic>).remove('savedHadeeths');
-    expect(AppState.validateBackup(oldBackup), isNotNull);
-    expect(await target.restoreFromJson(oldBackup), isTrue);
-    expect(target.savedHadeeths, isEmpty);
-
-    target.toggleSavedHadeeth(65048);
-    await target.resetAll();
-    expect(target.savedHadeeths, isEmpty);
+    state.toggleSavedHadeeth(65048);
+    await state.resetAll();
+    expect(state.savedHadeeths, isEmpty);
   });
 }

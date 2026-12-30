@@ -1,4 +1,4 @@
-import 'dart:convert';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,10 +7,12 @@ import '../notifications.dart';
 import '../state.dart';
 import '../store.dart';
 import '../theme.dart';
+import '../updater.dart';
 import '../widgets/glass.dart';
 import '../widgets/prayer_area_sheet.dart';
 import '../widgets/settings_row.dart';
 import 'diagnostics.dart';
+import 'permissions.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -31,50 +33,6 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _backgroundPermission(BuildContext context) async {
-    final ignored = await NotificationService.isIgnoringBattery();
-    if (!context.mounted) return;
-    if (ignored) {
-      showGlassToast(
-        context,
-        'الخدمة مستثناة من توفير البطارية بالفعل ✅',
-        icon: Icons.battery_full_rounded,
-      );
-      return;
-    }
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppColors.night,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: Text('تشغيل دائم في الخلفية', style: AppText.title),
-        content: Text(
-          'عشان آية الفتح وتذكير الصلاة على النبي يوصلك حتى لو قفلت التطبيق أو شلته من قائمة التطبيقات، '
-          'مِشكاة محتاجة تفضل شغّالة في الخلفية.\n\n'
-          'هتفتحلك نافذة النظام — اختار «السماح» أو «بلا قيود». الاستثناء ده مش بيستهلك بطارية زيادة.',
-          style: AppText.bodySoft.copyWith(height: 1.7),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(
-              'بعدين',
-              style: AppText.label.copyWith(color: AppColors.textSecondary),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(
-              'افتح الإعدادات',
-              style: AppText.label.copyWith(color: AppColors.gold),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (go == true) await NotificationService.requestIgnoreBattery();
-  }
-
   Future<void> _showPrivacy(BuildContext context) async {
     await showDialog<void>(
       context: context,
@@ -85,8 +43,8 @@ class SettingsScreen extends StatelessWidget {
         content: Text(
           '• الختمة والعدّادات والإعدادات محفوظة على جهازك وحده.\n'
           '• موقعك يُستخدم لحظة عرض أقرب جامع، ولا يُخزَّن ولا يُرسَل.\n'
-          '• الإنترنت بيُستخدم في حاجتين بس وبطلبك: بلاطات الخريطة عند فتح الخريطة الأونلاين (ويمكن تعطيلها)، وتنزيل/تشغيل تلاوة الآية من everyayah.com عند طلب الاستماع.\n'
-          '• لا حسابات، لا تتبّع، لا تحليلات، لا إعلانات.',
+          '• الإنترنت بيُستخدم في تلات حاجات بس: بلاطات الخريطة عند فتح الخريطة الأونلاين (ويمكن تعطيلها)، تنزيل/تشغيل تلاوة الآية من everyayah.com عند طلب الاستماع، وفحص وتنزيل تحديث التطبيق من GitHub عند توفر الإنترنت.\n'
+          '• التحديث بيتحمّل من GitHub الرسمي، وبيتفحص توقيعه وبصمته قبل ما يطلب موافقتك على التثبيت.',
           style: AppText.bodySoft.copyWith(height: 1.7),
         ),
         actions: [
@@ -134,7 +92,7 @@ class SettingsScreen extends StatelessWidget {
                   const GlassSettingRow(
                     title: 'بياناتك الأصلية محمية',
                     subtitle:
-                        'التحميل فشل أو البيانات تالفة، فالحفظ مؤقتًا في مكان منفصل ومش بيكتب فوق الأصل. استورد نسخة احتياطية، أو انسخ النص التالف، أو اعتمد البيانات الحالية.',
+                        'التحميل فشل أو البيانات تالفة، فالحفظ مؤقتًا في مكان منفصل ومش بيكتب فوق الأصل. انسخ النص التالف، أو اعتمد البيانات الحالية.',
                     icon: Icons.shield_outlined,
                     trailing: Icon(
                       Icons.warning_amber_rounded,
@@ -251,6 +209,22 @@ class SettingsScreen extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             child: Column(
               children: [
+                GlassSettingRow(
+                  title: 'الأذونات',
+                  subtitle: 'الإشعارات والمنبّهات الدقيقة والخلفية والموقع',
+                  icon: Icons.verified_user_outlined,
+                  trailing: const Icon(
+                    Icons.chevron_left_rounded,
+                    size: 20,
+                    color: AppColors.goldLight,
+                  ),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const PermissionsScreen(),
+                    ),
+                  ),
+                ),
+                Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
                 GlassSwitchRow(
                   title: 'الأذان',
                   subtitle: 'أذان كامل عند وقت كل صلاة — يسمّع حتى في الصامت',
@@ -340,18 +314,6 @@ class SettingsScreen extends StatelessWidget {
                   onTap: () => showPrayerAreaSheet(context, state),
                 ),
                 Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
-                GlassSettingRow(
-                  title: 'دقة الأذان',
-                  subtitle: 'اسمح بالمنبّهات الدقيقة من إعدادات النظام',
-                  icon: Icons.alarm_on_rounded,
-                  trailing: const Icon(
-                    Icons.chevron_left_rounded,
-                    size: 20,
-                    color: AppColors.goldLight,
-                  ),
-                  onTap: () => _exactAlarmHelp(context),
-                ),
-                Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
                 GlassSwitchRow(
                   title: 'الصلاة على النبي ﷺ',
                   subtitle: state.salawatInterval > 0
@@ -414,55 +376,6 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
                 GlassSettingRow(
-                  title: 'شاشة الآية كاملة',
-                  subtitle: 'اسمح بعرضها فوق شاشة القفل من إعدادات النظام',
-                  icon: Icons.fullscreen_rounded,
-                  trailing: const Icon(
-                    Icons.chevron_left_rounded,
-                    size: 20,
-                    color: AppColors.goldLight,
-                  ),
-                  onTap: () => NotificationService.openFullScreenSettings(),
-                ),
-                Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
-                GlassSettingRow(
-                  title: 'الظهور فوق التطبيقات',
-                  subtitle: 'مطلوب لعرض شاشة الآية فور فتح الجهاز',
-                  icon: Icons.layers_outlined,
-                  trailing: const Icon(
-                    Icons.chevron_left_rounded,
-                    size: 20,
-                    color: AppColors.goldLight,
-                  ),
-                  onTap: () => NotificationService.openOverlaySettings(),
-                ),
-                Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
-                GlassSettingRow(
-                  title: 'تشغيل دائم في الخلفية',
-                  subtitle: 'اسمح للنظام إنه ما يوقفش الخدمة — عشان الآية والتذكير يوصلوا دائمًا',
-                  icon: Icons.battery_saver_outlined,
-                  trailing: const Icon(
-                    Icons.chevron_left_rounded,
-                    size: 20,
-                    color: AppColors.goldLight,
-                  ),
-                  onTap: () => _backgroundPermission(context),
-                ),
-                Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
-                GlassSettingRow(
-                  title: 'التشغيل التلقائي',
-                  subtitle:
-                      'شاومي/HyperOS: «التشغيل التلقائي» + قفل التطبيق في «الأخيرة» + بلا قيود بطارية',
-                  icon: Icons.restart_alt_rounded,
-                  trailing: const Icon(
-                    Icons.chevron_left_rounded,
-                    size: 20,
-                    color: AppColors.goldLight,
-                  ),
-                  onTap: () => NotificationService.openAutostartSettings(),
-                ),
-                Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
-                GlassSettingRow(
                   title: 'جرّب آية الفتح',
                   subtitle: 'تعرض الآية الحالية فورًا',
                   icon: Icons.visibility_outlined,
@@ -485,58 +398,12 @@ class SettingsScreen extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             child: Column(
               children: [
-                const GlassSettingRow(
-                  title: 'بدون حساب',
-                  subtitle: 'مفيش تسجيل ولا بريد ولا رقم',
-                  icon: Icons.person_off_outlined,
-                  trailing: Icon(
-                    Icons.check_rounded,
-                    size: 17,
-                    color: AppColors.emerald,
-                  ),
-                ),
-                Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
-                const GlassSettingRow(
-                  title: 'بدون تتبّع',
-                  subtitle: 'صفر تحليلات وصفر إعلانات',
-                  icon: Icons.visibility_off_outlined,
-                  trailing: Icon(
-                    Icons.check_rounded,
-                    size: 17,
-                    color: AppColors.emerald,
-                  ),
-                ),
-                Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
                 GlassSwitchRow(
                   title: 'الخريطة الأونلاين',
                   subtitle: 'مطفية افتراضياً — فعّلها لعرض بلاطات الخريطة (Esri/OSM) أونلاين',
                   icon: Icons.map_outlined,
                   value: state.onlineMap,
                   onChanged: state.toggleOnlineMap,
-                ),
-                Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
-                GlassSettingRow(
-                  title: 'تصدير نسخة احتياطية',
-                  subtitle: 'احفظ تقدم الختمة والعدّادات كملف نصي على جهازك',
-                  icon: Icons.upload_file_rounded,
-                  trailing: const Icon(
-                    Icons.chevron_left_rounded,
-                    size: 20,
-                    color: AppColors.goldLight,
-                  ),
-                  onTap: () => _exportBackup(context, state),
-                ),
-                Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
-                GlassSettingRow(
-                  title: 'استيراد نسخة احتياطية',
-                  subtitle: 'استرجع تقدمك من نسخة محفوظة سابقًا',
-                  icon: Icons.download_rounded,
-                  trailing: const Icon(
-                    Icons.chevron_left_rounded,
-                    size: 20,
-                    color: AppColors.goldLight,
-                  ),
-                  onTap: () => _importBackup(context, state),
                 ),
                 Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
                 GlassSettingRow(
@@ -562,6 +429,8 @@ class SettingsScreen extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             child: Column(
               children: [
+                const _UpdateRow(),
+                Divider(height: 1, color: Colors.white.withValues(alpha: 0.05)),
                 GlassSettingRow(
                   title: 'سياسة الخصوصية',
                   subtitle: 'مكتوبة بلغة واضحة',
@@ -599,7 +468,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  'نورك اليومي · بدون إعلانات · بدون تتبّع',
+                  'نورك اليومي · بدون إعلانات',
                   style: AppText.label.copyWith(
                     fontSize: 10,
                     color: AppColors.textMuted,
@@ -610,26 +479,6 @@ class SettingsScreen extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-
-  Future<void> _exactAlarmHelp(BuildContext context) async {
-    final exact = await NotificationService.canExact();
-    if (!context.mounted) return;
-    if (exact) {
-      showGlassToast(
-        context,
-        'المنبّه الدقيق مسموح — الأذان في وقته بالثانية.',
-        icon: Icons.alarm_on_rounded,
-      );
-      return;
-    }
-    await NotificationService.openExactSettings();
-    if (!context.mounted) return;
-    showGlassToast(
-      context,
-      'فعّل «المنبّهات والتذكيرات» لمِشكاة، وبعدها ارجع.',
-      icon: Icons.alarm_on_rounded,
     );
   }
 
@@ -712,42 +561,6 @@ class SettingsScreen extends StatelessWidget {
     return '${arabicDigits('${hour - 12}')} م';
   }
 
-  Future<void> _exportBackup(BuildContext context, AppState state) async {
-    final raw = jsonEncode(state.toBackupJson());
-    var copied = false;
-    try {
-      await Clipboard.setData(ClipboardData(text: raw));
-      copied = true;
-    } catch (_) {
-      copied = false;
-    }
-    // نتيجة الطبقة الأصلية بتتفحص فعليًا: true معناها قائمة المشاركة
-    // اتفتحت بس — الحفظ بيتم لما المستخدم يختار وجهة، فمفيش إعلان
-    // نجاح حفظ قبل اختياره.
-    final shareOpened = await Store.shareBackup(raw);
-    if (!context.mounted) return;
-    if (shareOpened) {
-      showGlassToast(
-        context,
-        copied
-            ? 'اختر مكان حفظ النسخة من القائمة — وهي منسوخة كمان في الحافظة.'
-            : 'اختر مكان حفظ النسخة الاحتياطية من القائمة.',
-      );
-    } else if (copied) {
-      showGlassToast(
-        context,
-        'تعذّر فتح المشاركة، لكن النسخة منسوخة في الحافظة — الصقها في مكان آمن.',
-        icon: Icons.content_copy_rounded,
-      );
-    } else {
-      showGlassToast(
-        context,
-        'تعذّر تجهيز النسخة الاحتياطية — بياناتك لم تتغيّر، جرّب تاني.',
-        icon: Icons.error_outline_rounded,
-      );
-    }
-  }
-
   Future<void> _copyCorruptData(BuildContext context, AppState state) async {
     final raw = state.corruptDataRaw;
     if (raw == null || raw.isEmpty) return;
@@ -758,7 +571,10 @@ class SettingsScreen extends StatelessWidget {
     } catch (_) {
       copied = false;
     }
-    final shareOpened = await Store.shareBackup(raw);
+    final shareOpened = await Store.shareText(
+      raw,
+      subject: 'نص البيانات المحفوظة — مِشكاة',
+    );
     if (!context.mounted) return;
     showGlassToast(
       context,
@@ -782,7 +598,7 @@ class SettingsScreen extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: Text('اعتماد البيانات الحالية؟', style: AppText.title),
         content: Text(
-          'هيتنهي وضع الحماية، والبيانات اللي شايفها دلوقتي هتبقى هي الأساس وتتحفظ فوق الأصل. النص التالف المحفوظ هيتشال. لو عندك نسخة احتياطية، الاستيراد أأمن.',
+          'هيتنهي وضع الحماية، والبيانات اللي شايفها دلوقتي هتبقى هي الأساس وتتحفظ فوق الأصل. النص التالف المحفوظ هيتشال.',
           style: AppText.bodySoft,
         ),
         actions: [
@@ -814,117 +630,205 @@ class SettingsScreen extends StatelessWidget {
       icon: ok ? Icons.check_circle_outline_rounded : Icons.error_outline_rounded,
     );
   }
+}
 
-  Future<void> _importBackup(BuildContext context, AppState state) async {
-    var input = '';
-    await showGlassSheet<void>(
-      context,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('استيراد نسخة احتياطية', style: AppText.title),
-          const SizedBox(height: 8),
-          Text(
-            'الصق نص النسخة الاحتياطية هنا لاسترجاع تقدم الختمة والإعدادات.',
-            style: AppText.bodySoft.copyWith(fontSize: 12.5),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            maxLines: 4,
-            style: AppText.body.copyWith(fontSize: 12.5),
-            decoration: InputDecoration(
-              hintText: '{"ayahIndex": ...}',
-              hintStyle: AppText.bodySoft.copyWith(fontSize: 12),
-              filled: true,
-              fillColor: Colors.white.withValues(alpha: 0.06),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(
-                  color: Colors.white.withValues(alpha: 0.14),
-                ),
-              ),
+/// صف «تحديث التطبيق»: الفحص والتنزيل تلقائيان في الخلفية (Kotlin)،
+/// والضغط هنا يفحص فورًا أو يفتح مثبّت النظام لو النسخة جاهزة.
+/// التنزيل على Wi‑Fi افتراضيًا؛ بيانات الهاتف تحتاج موافقة صريحة بعد عرض الحجم.
+class _UpdateRow extends StatefulWidget {
+  const _UpdateRow();
+
+  @override
+  State<_UpdateRow> createState() => _UpdateRowState();
+}
+
+class _UpdateRowState extends State<_UpdateRow> with WidgetsBindingObserver {
+  UpdateInfo? _info;
+  bool _busy = false;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // الرجوع من مثبّت النظام أو من شاشة الإعدادات لازم يحدّث الصف فورًا.
+    if (state == AppLifecycleState.resumed) _refresh();
+  }
+
+  void _syncPoll(UpdateInfo? info) {
+    if (info?.isDownloading == true) {
+      _poll ??= Timer.periodic(
+        const Duration(seconds: 4),
+        (_) => _refresh(),
+      );
+    } else {
+      _poll?.cancel();
+      _poll = null;
+    }
+  }
+
+  Future<void> _refresh() async {
+    final info = await AppUpdater.status();
+    if (!mounted) return;
+    setState(() => _info = info);
+    _syncPoll(info);
+  }
+
+  Future<void> _confirmMeteredDownload(UpdateInfo info) async {
+    final size = _formatUpdateSize(info.sizeBytes);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.night,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: Text('تنزيل على بيانات الهاتف؟', style: AppText.title),
+        content: Text(
+          'حجم التحديث $size. تنزيله دلوقتي على بيانات الهاتف هيستهلك من باقة الإنترنت. '
+          'لو مش مستعجل، خليه على Wi‑Fi وهينزّل لوحده.',
+          style: AppText.bodySoft.copyWith(height: 1.6),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(
+              'إلغاء',
+              style: AppText.label.copyWith(color: AppColors.textSecondary),
             ),
-            onChanged: (v) => input = v,
           ),
-          const SizedBox(height: 14),
-          GlassButton(
-            label: 'استرجاع البيانات',
-            icon: Icons.restore_rounded,
-            expand: true,
-            onTap: () async {
-              Map<String, dynamic>? decoded;
-              try {
-                final parsed = jsonDecode(input.trim());
-                if (parsed is Map<String, dynamic>) decoded = parsed;
-              } catch (_) {
-                decoded = null;
-              }
-              // أي JSON مش نسخة صالحة (حتى {}) بيترفض من غير ما يلمس
-              // البيانات الحالية.
-              if (decoded == null ||
-                  AppState.validateBackup(decoded) == null) {
-                showGlassToast(
-                  context,
-                  'النص ده مش نسخة احتياطية صالحة من مِشكاة — بياناتك الحالية ما اتغيّرتش.',
-                  icon: Icons.error_outline_rounded,
-                );
-                return;
-              }
-              final backup = decoded;
-              final confirmed = await showDialog<bool>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  backgroundColor: AppColors.night,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(22),
-                  ),
-                  title: Text('استبدال البيانات الحالية؟', style: AppText.title),
-                  content: Text(
-                    'النسخة المستوردة هتحل محل تقدمك وإعداداتك الحالية بالكامل. مفيش رجوع بعد التأكيد.',
-                    style: AppText.bodySoft,
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context, false),
-                      child: Text(
-                        'إلغاء',
-                        style: AppText.label.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.pop(context, true),
-                      child: Text(
-                        'استبدل واسترجع',
-                        style: AppText.label.copyWith(color: AppColors.gold),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-              if (confirmed != true || !context.mounted) return;
-              final ok = await state.restoreFromJson(backup);
-              if (!context.mounted) return;
-              if (ok) Navigator.pop(context);
-              showGlassToast(
-                context,
-                ok && state.dataWriteProtected
-                    ? 'تم الاسترجاع، لكن وضع الحماية لسه شغّال والحفظ في مكان منفصل.'
-                    : ok
-                    ? 'تم استرجاع النسخة الاحتياطية بنجاح.'
-                    : 'النسخة غير صالحة — بياناتك الحالية ما اتغيّرتش.',
-                icon: ok
-                    ? Icons.check_circle_outline_rounded
-                    : Icons.error_outline_rounded,
-              );
-            },
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(
+              'تنزيل ($size)',
+              style: AppText.label.copyWith(color: AppColors.gold),
+            ),
           ),
         ],
       ),
     );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    final started = await AppUpdater.downloadOnMetered();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    await _refresh();
+    if (!mounted) return;
+    showGlassToast(
+      context,
+      started
+          ? 'جارٍ التنزيل على بيانات الهاتف — هنبلغك لما يجهز.'
+          : 'تعذّر بدء التنزيل. جرّب تاني أو استنى Wi‑Fi.',
+      icon: Icons.system_update_alt_rounded,
+    );
   }
+
+  Future<void> _onTap() async {
+    if (_busy) return;
+    final info = _info;
+    if (info?.hasDownload == true) {
+      setState(() => _busy = true);
+      final opened = await AppUpdater.installNow();
+      if (!mounted) return;
+      setState(() => _busy = false);
+      await _refresh();
+      if (!mounted) return;
+      showGlassToast(
+        context,
+        opened
+            ? 'أكّد التثبيت من شاشة النظام.'
+            : 'تعذّر فتح شاشة التثبيت — الملف اترفض أو محتاج إذن «التطبيقات غير المعروفة».',
+        icon: Icons.system_update_alt_rounded,
+      );
+      return;
+    }
+    if (info?.needsMeteredConsent == true) {
+      await _confirmMeteredDownload(info!);
+      return;
+    }
+    if (info?.isDownloading == true) {
+      await _refresh();
+      if (!mounted) return;
+      showGlassToast(
+        context,
+        'التحديث بينزل في الخلفية — هنبلغك لما يجهز.',
+        icon: Icons.system_update_alt_rounded,
+      );
+      return;
+    }
+    setState(() => _busy = true);
+    final newer = await AppUpdater.checkNow();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    await _refresh();
+    if (!mounted) return;
+    final after = _info;
+    if (newer && after?.needsMeteredConsent == true) {
+      await _confirmMeteredDownload(after!);
+      return;
+    }
+    showGlassToast(
+      context,
+      newer
+          ? (after?.hasDownload == true
+                ? 'التحديث جاهز — اضغط للتثبيت.'
+                : 'فيه إصدار أحدث — جارٍ تنزيله، وهنبلغك لما يجهز.')
+          : 'مفيش تحديث جديد الآن، أو تعذّر الفحص.',
+      icon: Icons.system_update_alt_rounded,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final info = _info;
+    final ready = info?.hasDownload == true;
+    final needsMobile = info?.needsMeteredConsent == true;
+    final downloading = info?.isDownloading == true;
+    final size = _formatUpdateSize(info?.sizeBytes ?? 0);
+    final subtitle = _busy
+        ? 'جارٍ التنفيذ...'
+        : ready
+        ? 'جاهز للتثبيت — اضغط لفتح شاشة التثبيت'
+        : needsMobile
+        ? 'حجمه $size — ينتظر Wi‑Fi أو موافقتك على بيانات الهاتف'
+        : downloading
+        ? 'جارٍ تنزيل التحديث…'
+        : info == null
+        ? 'فحص وتنزيل تلقائي من GitHub — التثبيت بموافقتك'
+        : info.error != null
+        ? 'آخر محاولة تعذّرت — اضغط لإعادة الفحص'
+        : 'النسخة ${info.versionName} · فحص تلقائي عند توفر الإنترنت';
+    return GlassSettingRow(
+      title: ready ? 'تثبيت التحديث' : 'تحديث التطبيق',
+      subtitle: subtitle,
+      icon: Icons.system_update_alt_rounded,
+      trailing: const Icon(
+        Icons.chevron_left_rounded,
+        size: 20,
+        color: AppColors.goldLight,
+      ),
+      onTap: _onTap,
+    );
+  }
+}
+
+/// وصف مختصر لحجم ملف التحديث (من غير أرقام طويلة).
+String _formatUpdateSize(int bytes) {
+  if (bytes <= 0) return 'غير معروف';
+  const mb = 1024 * 1024;
+  if (bytes >= mb) return '${(bytes / mb).toStringAsFixed(1)} ميجابايت';
+  final kb = (bytes / 1024).ceil();
+  return '$kb كيلوبايت';
 }
 
 /// وصف مدة التنبيه قبل الأذان بالعربي (٠ = متوقف).

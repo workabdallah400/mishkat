@@ -42,4 +42,27 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets('رأس «أقرب جامع» ما يعملش overflow على عرض ٣٦٠dp', (tester) async {
+    // شاشات كتير (زي Realme RMX3834) عرضها ٣٦٠dp — الصف لازم يتقلّص بأمان.
+    tester.view.physicalSize = const Size(720, 1600);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+
+    final state = AppState();
+    state.attachMosques(index);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppScope(
+          state: state,
+          child: const MosqueScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('أقرب جامع'), findsOneWidget);
+  });
 }

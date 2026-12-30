@@ -1,6 +1,9 @@
 package com.mishkat.mishkat
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -26,7 +29,12 @@ class MainActivity : FlutterActivity() {
     private var lockScreenActive = false
     private var sawAdhanPlaying = false
     private var lockScreenSinceMs = 0L
+
+    /// مستمع runtime لتغيّر وضع الطاقة (توفير الطاقة/الخمول) — عشان
+    /// الاسترجاع يشتغل حتى لو بثّ الـmanifest ممنوع على إصدارات أندرويد الحديثة.
+    private var powerReceiver: BroadcastReceiver? = null
     private val lockHandler = Handler(Looper.getMainLooper())
+
     private val lockWatcher = object : Runnable {
         override fun run() {
             if (!lockScreenActive) return
@@ -69,6 +77,8 @@ class MainActivity : FlutterActivity() {
         AyahUnlockService.startIfEnabled(this)
         // شبكة الأمان الدورية: تتسجّل من أول فتح وبتفضل شغّالة بعد كده.
         MishkatHealJobService.ensureScheduled(this)
+        UpdateJobService.ensureScheduled(this)
+        UpdateJobService.maybeCheckNow(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -97,6 +107,7 @@ class MainActivity : FlutterActivity() {
         NotificationBridge.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         LocationBridge.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         StoreBridge.attach(this, flutterEngine.dartExecutor.binaryMessenger)
+        UpdateBridge.attach(this, flutterEngine.dartExecutor.binaryMessenger)
 
         navChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -172,6 +183,52 @@ class MainActivity : FlutterActivity() {
             )
         } catch (_: Exception) {
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // تسجيل runtime لتغيّرات وضع الطاقة: لو الجهاز خرج من توفير الطاقة
+        // الفائق/العادي والبث للـmanifest مش واصل، نرجّع شغّل كل حاجة فورًا.
+        if (powerReceiver == null) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    val app = applicationContext
+                    if (!PowerRecovery.shouldRecover(app)) return
+                    // الشبكات/المنبّهات مش شغالة على الـmain thread.
+                    Thread {
+                        try {
+                            PowerRecovery.recoverNow(app)
+                        } catch (_: Exception) {
+                        }
+                    }.start()
+                }
+            }
+            val filter = IntentFilter().apply {
+                addAction(PowerRecovery.ACTION_POWER_SAVE_MODE_CHANGED)
+                addAction(PowerRecovery.ACTION_DEVICE_IDLE_MODE_CHANGED)
+            }
+            powerReceiver = receiver
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                } else {
+                    @Suppress("UnspecifiedRegisterReceiverFlag")
+                    registerReceiver(receiver, filter)
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        powerReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (_: Exception) {
+            }
+        }
+        powerReceiver = null
     }
 
     override fun onDestroy() {

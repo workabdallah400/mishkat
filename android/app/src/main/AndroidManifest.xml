@@ -18,11 +18,17 @@
          للمواقيت، ولا يُخزَّن ولا يُرسَل. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <!-- إنترنت لحاجتين بس وبطلب المستخدم: بلاطات الخريطة عند فتح الخريطة
+    <!-- إنترنت لحاجتين تلاتة بس وبطلب المستخدم: بلاطات الخريطة عند فتح الخريطة
          الأونلاين (يمكن تعطيلها)، وتنزيل/تشغيل تلاوة الآية من
-         everyayah.com عند طلب الاستماع. بدون حسابات/تتبّع/إعلانات،
-         وباقي التطبيق — المصحف والمساجد والإشعارات — يعمل أوفلاين. -->
+         everyayah.com عند طلب الاستماع، وفحص/تنزيل تحديث التطبيق من
+         GitHub Releases عند توفر الإنترنت. باقي التطبيق — المصحف والمساجد
+         والإشعارات — يعمل أوفلاين. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- فحص الشبكة لعرض/تنفيذ فحص التحديث لما يكون فيه إنترنت. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <!-- تثبيت حزم التحديث المُنزّلة من GitHub عبر مثبّت النظام (ضغطة تأكيد
+         نظامية واحدة تبقى لازمة). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application
         android:label="مِشكاة"
         android:name="${applicationName}"
@@ -105,6 +111,8 @@
                 <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/>
+                <action android:name="android.os.action.POWER_SAVE_MODE_CHANGED"/>
+                <action android:name="android.os.action.DEVICE_IDLE_MODE_CHANGED"/>
             </intent-filter>
         </receiver>
         <!-- شبكة أمان دورية: تعيد تسجيل المنبّهات لو النظام لغاها بعد قتل التطبيق. -->
@@ -116,6 +124,23 @@
         <receiver
             android:name=".HealHeartbeatReceiver"
             android:exported="false" />
+        <!-- فحص تحديث التطبيق من GitHub كل ١٢ ساعة (والتنزيل Wi‑Fi افتراضيًا
+             أو بموافقة صريحة على بيانات الهاتف). -->
+        <service
+            android:name=".UpdateJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- اكتمال تنزيل التحديث → تجهيز شاشة تثبيت النظام/إشعار. -->
+        <receiver
+            android:name=".UpdateDownloadReceiver"
+            android:exported="true">
+            <!-- exported=true لازم: البث جاي من عملية DownloadManager (uid مختلف)
+                 مش من التطبيق نفسه. onReceive بيتحقق من download_id المطابق
+                 ومن حالة التنزيل الحقيقية عند DownloadManager فالانتحال غير مفيد. -->
+            <intent-filter>
+                <action android:name="android.intent.action.DOWNLOAD_COMPLETE"/>
+            </intent-filter>
+        </receiver>
         <receiver
             android:name=".MishkatWidgetProvider"
             android:exported="true">
