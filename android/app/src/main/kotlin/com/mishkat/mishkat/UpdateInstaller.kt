@@ -123,6 +123,7 @@ object UpdateInstaller {
                 return StartResult.NEEDS_METERED
             }
 
+            pruneStaleApks(app, name)
             val dm = app.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
                 ?: return StartResult.FAILED
             val request = DownloadManager.Request(Uri.parse(release.apkUrl)).apply {
@@ -635,10 +636,23 @@ object UpdateInstaller {
         null
     }
 
-    private fun apkName(release: UpdateChecker.Release): String {
-        val fromUrl = release.apkUrl.substringAfterLast('/').substringBefore('?')
-        return if (fromUrl.endsWith(".apk", true)) fromUrl
-        else "mishkat-${release.versionName}+${release.versionCode ?: 0}.apk"
+    private fun apkName(release: UpdateChecker.Release): String =
+        UpdateContract.apkFileName(release.apkUrl, release.versionName, release.versionCode)
+
+    /// مسح أي ملفات APK قديمة/مكررة في مجلد التحديثات (مثل `name-1.apk` اللي
+    /// DownloadManager بيعملها لو الوجهة كانت موجودة) قبل بدء تنزيل جديد.
+    private fun pruneStaleApks(ctx: Context, keepName: String) {
+        try {
+            dir(ctx)?.listFiles { f ->
+                f.isFile && f.name.endsWith(".apk", ignoreCase = true) && f.name != keepName
+            }?.forEach {
+                try {
+                    it.delete()
+                } catch (_: Exception) {
+                }
+            }
+        } catch (_: Exception) {
+        }
     }
 }
 

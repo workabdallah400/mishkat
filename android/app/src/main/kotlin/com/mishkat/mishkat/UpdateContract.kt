@@ -1,6 +1,7 @@
 package com.mishkat.mishkat
 
 import java.net.URI
+import java.net.URLDecoder
 
 /// عقد نسخة التحديث: التاج لازم يوصف نفس النسخة اللي جوّه الـAPK.
 ///
@@ -78,6 +79,27 @@ object UpdateContract {
         apkUrl: String,
     ): String = listOf(versionName, versionCode ?: 0, sha256.orEmpty(), apkUrl)
         .joinToString("|")
+
+    /// اسم ملف الـAPK المحلي من رابط التنزيل. GitHub بيكود `+` في اسم الـasset
+    /// كـ`%2B` (مثلًا `mishkat-1.0.5%2B6.apk`)، بينما DownloadManager بيكتب
+    /// الملف بالاسم المفكوك (`mishkat-1.0.5+6.apk`). لو استخدمنا الاسم الخام،
+    /// التطبيق يدوّر على ملف مش موجود ويقول «الملف غير مكتمل» بعد تنزيل ناجح.
+    fun apkFileName(apkUrl: String, versionName: String, versionCode: Int?): String {
+        val raw = apkUrl.substringBefore('#').substringBefore('?').substringAfterLast('/')
+        val decoded = try {
+            // URLDecoder بيحوّل `+` لمسافة، فنهرب الـ`+` الحرفي الأول عشان يفضل كما هو.
+            URLDecoder.decode(raw.replace("+", "%2B"), "UTF-8")
+        } catch (_: Exception) {
+            raw
+        }
+        val name = decoded.substringAfterLast('/').substringAfterLast('\\').trim()
+        val safe = name.none { it.isISOControl() } && !name.startsWith(".")
+        return if (safe && name.length > 4 && name.endsWith(".apk", ignoreCase = true)) {
+            name
+        } else {
+            "mishkat-${versionName}+${versionCode ?: 0}.apk"
+        }
+    }
 
     private val trustedHosts = setOf(
         "github.com",

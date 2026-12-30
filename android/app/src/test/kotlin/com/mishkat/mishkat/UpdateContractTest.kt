@@ -96,6 +96,27 @@ class UpdateContractTest {
     }
 
     @Test
+    fun apkFileName_decodesGithubEncodedPlus() {
+        assertEquals(
+            "mishkat-1.0.5+6.apk",
+            UpdateContract.apkFileName(
+                "https://github.com/workabdallah400/mishkat/releases/download/" +
+                    "v1.0.5%2B6/mishkat-1.0.5%2B6.apk",
+                "1.0.5",
+                6,
+            ),
+        )
+        assertEquals(
+            "mishkat-1.0.5+6.apk",
+            UpdateContract.apkFileName("https://github.com/a/b/mishkat-1.0.5+6.apk?x=1", "1.0.5", 6),
+        )
+        assertEquals(
+            "mishkat-1.0.6+7.apk",
+            UpdateContract.apkFileName("https://github.com/a/b/download", "1.0.6", 7),
+        )
+    }
+
+    @Test
     fun throttle_isDueOncePerTwelveHoursEvenOnOpen() {
         val now = 5_000_000_000L
         val interval = UpdatePolicy.CHECK_INTERVAL_MS
